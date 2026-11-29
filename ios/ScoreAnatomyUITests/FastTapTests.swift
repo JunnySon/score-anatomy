@@ -347,22 +347,62 @@ final class FastTapTests: XCTestCase {
 
     // MARK: 7. 간격을 바꿔 가며 두 번 누름(측정 중)
 
+    /// 판단 기록(TapTimeline)이 이벤트 열에 더한 줄. 문서의 이벤트 열에는 웹이 받은 이벤트만 적는다.
+    private static let timelineRows: Set<String> = ["observed-down", "accepted-click", "observed-mousedown", "viewport-resize"]
+
+    /// 간격 검사의 한 경우(작업 지시서 7에 더한 기준, docs/ios_결정기록.md 8장). 경우마다 아래 셋을 본다.
+    /// 1. 끝 상태가 맞고, 들어간 입력 수(웹의 보호를 지나 들어간 click)가 누른 수와 같다.
+    /// 2. 웹이 채운 수(기록 파일의 채운 누름이 늘어난 수)는 손가락 click 이 오지 않은 누름 수와 같다. click 이 다 왔으면 0이다.
+    ///    손가락 click 이 오지 않은 누름 수는 누른 수에서, 웹이 처음 click 을 만들어 보내기 전에 온 손가락 click 수를 뺀 것이다.
+    ///    채운 뒤에 온 손가락 click 은 채운 누름의 click 이 늦게 온 것이라 웹이 버린다(웹 0.3.5 의 채운 곳의 장부). 따로 센다.
+    /// 3. 누른 수보다 많이 들어간 요소가 없다.
+    /// 웹 0.3.5 는 앞 click 뒤 0.4초 안에 시작한 누름의 click 이 오지 않으면 채운다. 0.4초 간격은 채울 수 있고, 0.5초 간격은 첫 누름을
+    /// 0.1초쯤 넘게 누르고 있었을 때만 채운다. 그래서 두 간격의 "채움 0" 기대를 이 셋으로 바꿨다. 웹이 채우지 않는 범위에서 click 이
+    /// 빠지면 입력이 실제로 빠진 것이라 기준 1에서 실패한다.
+    /// 판정 전에 이벤트 열과 센 값을 metrics.jsonl 에 남긴다. 돌려주는 값은 채운 수다.
+    private func intervalCase(_ handle: AppHandle, name: String, target: String, result: () -> String, ended: () -> Bool,
+                              send: () throws -> Void) throws -> Int {
+        let before = handle.runCounts() ?? (-1, -1)
+        TapTimeline.beginHeld(handle)
+        try send()
+        Thread.sleep(forTimeInterval: 1.0)
+        let trial = TapTimeline.collectHeld(handle, index: 0, endState: "")
+        let clicks = trial.events.filter { $0["type"] as? String == "click" }
+        let firstMade = clicks.firstIndex { $0["trusted"] as? Bool == false } ?? clicks.endIndex
+        let realBeforeFill = clicks[..<firstMade].filter { $0["trusted"] as? Bool == true }.count
+        let realAfterFill = clicks[firstMade...].filter { $0["trusted"] as? Bool == true }.count
+        let missing = max(0, trial.presses - realBeforeFill)
+        let over = trial.entered > trial.presses || trial.elementOver || !trial.overAt.isEmpty
+        let after = handle.waitRunCounts(timeout: 2) { $0.filled - before.filled == missing } ?? (-1, -1)
+        let filled = after.filled - before.filled
+        let endOK = ended()
+        let events = TapEvents(trial.events.filter { !Self.timelineRows.contains($0["type"] as? String ?? "") })
+        record(name, events, result: result(),
+               extra: ["measure": true, "target": target, "filledDelta": filled, "discardedDelta": after.discarded - before.discarded,
+                       "endOK": endOK, "presses": trial.presses, "entered": trial.entered, "realClicksBeforeFill": realBeforeFill,
+                       "realClicksAfterFill": realAfterFill, "missingClicks": missing, "over": over, "lateDrop": trial.lateDrop,
+                       "heldFill": trial.heldFill, "liftFill": trial.liftFill])
+        XCTAssertTrue(endOK, "\(name): 끝 상태가 맞다: \(result()), \(events.sequence)")
+        XCTAssertEqual(trial.presses, 2, "\(name): 두 번 눌렀다: \(events.sequence)")
+        XCTAssertEqual(trial.entered, trial.presses, "\(name): 들어간 입력 수가 누른 수와 같다: \(events.sequence)")
+        XCTAssertEqual(filled, missing, "\(name): 웹이 채운 수가 손가락 click 이 오지 않은 누름 수와 같다(다 왔으면 0): \(events.sequence)")
+        XCTAssertFalse(over, "\(name): 누른 수보다 많이 들어간 요소가 없다: \(events.sequence)")
+        return filled
+    }
+
     func testIntervalsWhileMeasuring() throws {
         let handle = AppHandle(name: "fast-measure")
         handle.launch(extra: ["-SAEventLog"])
         startMeasurement(handle)
 
-        // 측정 중 답 키를 아주 빠르게 두 번: 채운 누름이 1 늘어난다.
+        // 측정 중 답 키를 아주 빠르게 두 번: 1번과 2번에 3이 들어가 지금 칸이 3번이 된다. 둘째 click 이 오지 않아 채운 누름이 1 늘어난다.
         Thread.sleep(forTimeInterval: 0.6)
-        _ = handle.takeEvents()
-        handle.key("3").doubleTap()
-        let moved = handle.nowNumber(3).waitForExistence(timeout: 3)
-        let afterKey = handle.waitRunCounts { $0.filled == 1 }
-        let keyEvents = handle.takeEvents()
-        record("측정 중 답 키 아주 빠르게(doubleTap)", keyEvents, result: "채운 누름 \(afterKey?.filled ?? -1), 버린 누름 \(afterKey?.discarded ?? -1), 답 \(sortedAnswers(handle))",
-               extra: ["measure": true, "target": "아주 빠르게", "filledDelta": afterKey?.filled ?? -1, "discardedDelta": afterKey?.discarded ?? -1])
-        XCTAssertTrue(moved, "두 문항에 들어가 지금 칸이 3번: \(keyEvents.sequence)")
-        XCTAssertEqual(afterKey?.filled, 1, "답 키의 아주 빠른 두 번 누름에서 채운 누름 1: \(keyEvents.sequence)")
+        let keyFilled = try intervalCase(handle, name: "측정 중 답 키 아주 빠르게(doubleTap)", target: "아주 빠르게",
+                                         result: { "채운 누름 \(handle.runCounts()?.filled ?? -1), 버린 누름 \(handle.runCounts()?.discarded ?? -1), 답 \(self.sortedAnswers(handle))" },
+                                         ended: { handle.nowNumber(3).waitForExistence(timeout: 3) && self.stored(handle) { handle.answerMap() == [1: 3, 2: 3] } }) {
+            handle.key("3").doubleTap()
+        }
+        XCTAssertEqual(keyFilled, 1, "답 키의 아주 빠른 두 번 누름에서 채운 누름 1")
 
         // 나머지 답을 넣고 표시 화면으로 간다.
         handle.enterAnswers(from: 3, to: 30)
@@ -380,30 +420,22 @@ final class FastTapTests: XCTestCase {
             ("따로 보낸 누름, 0.4초", "0.4초", 3),
             ("따로 보낸 누름, 0.5초", "0.5초", 4),
         ]
-        var total = afterKey?.filled ?? 0
         for c in cases {
             let cell = handle.markCell(c.cell)
             handle.reveal(cell)
             XCTAssertTrue(cell.label.hasSuffix("표시 없음"), cell.label)
-            let before = handle.runCounts() ?? (-1, -1)
-            _ = handle.takeEvents()
-            switch c.target {
-            case "아주 빠르게": cell.doubleTap()
-            case "0.3초": try TouchSynth.spacedTaps(at: center(cell), interval: 0)
-            case "0.4초": try TouchSynth.spacedTaps(at: center(cell), interval: 0.4)
-            default: try TouchSynth.spacedTaps(at: center(cell), interval: 0.5)
+            let filled = try intervalCase(handle, name: "측정 중 표시 칸 \(c.name)", target: c.target, result: { cell.label },
+                                          ended: { cell.label.hasSuffix("찍음") && self.stored(handle) { handle.storedMarks()[String(c.cell)] == "guess" } }) {
+                switch c.target {
+                case "아주 빠르게": cell.doubleTap()
+                case "0.3초": try TouchSynth.spacedTaps(at: center(cell), interval: 0)
+                case "0.4초": try TouchSynth.spacedTaps(at: center(cell), interval: 0.4)
+                default: try TouchSynth.spacedTaps(at: center(cell), interval: 0.5)
+                }
             }
-            Thread.sleep(forTimeInterval: 1.0)
-            let events = handle.takeEvents()
-            let after = handle.waitRunCounts(timeout: 1.5) { $0.filled >= before.filled } ?? (-1, -1)
-            let filled = after.filled - before.filled
-            total = after.filled
-            record("측정 중 표시 칸 \(c.name)", events, result: cell.label,
-                   extra: ["measure": true, "target": c.target, "filledDelta": filled, "discardedDelta": after.discarded - before.discarded])
-            XCTAssertTrue(cell.label.hasSuffix("찍음"), "\(c.name): 찍음이 된다: \(cell.label), \(events.sequence)")
             if c.target == "아주 빠르게" { XCTAssertEqual(filled, 1, "아주 빠른 두 번 누름에서 채운 누름 1") }
-            if c.target == "0.4초" || c.target == "0.5초" { XCTAssertEqual(filled, 0, "\(c.target) 간격에서는 채운 누름이 늘지 않는다") }
         }
+        let total = handle.runCounts()?.filled ?? -1
         for target in ["0.1초", "0.2초"] {
             recordMetric(["kind": "fasttap", "case": "측정 중 표시 칸 \(target)", "device": TestEnv.deviceTag, "os": UIDevice.current.systemVersion, "measure": true, "target": target,
                           "result": "만들 수 없음", "reason": "이 Xcode 의 누름 만들기 장치로는 누름 시작 사이를 0.07초 남짓과 0.28초 사이로 만들 수 없음"])

@@ -862,7 +862,9 @@ def cmd_render(out_dir, doc_path):
     add(16, "추가: 웹에서 고친 것(결정기록 7.6)", fast_status,
         f"빠른 누름(iPhone 17) {fmt_tests(fast)}. 화면 쪽(iPhone 17) {fmt_tests(fix)}. 키패드 판 아래 끝(iPhone SE) {fmt_tests(se_fix)}"
         + ("" if env.get("seSimulator") == "ok" else f"(SE 시뮬레이터를 만들지 못함: {env.get('seSimulator')})") + ". 간격별 결과와 웹이 받은 이벤트는 아래 절",
-        "모두 통과(SE 포함). 0.1초와 0.2초 간격은 만들 수 없어 확인하지 못함으로 적음. 진행 막대 끝의 틈과 아래 단서의 모양은 테스트가 찍기만 하고 사람이 확대 캡처로 판단함(docs/ios_화면비교.md)")
+        "모두 통과(SE 포함). 간격 검사는 경우마다 끝 상태와 들어간 입력 수가 누른 수와 같고, 웹이 채운 수가 손가락 click 이 오지 않은 누름 수와 같고(다 오면 0), "
+        "누른 수보다 많이 들어간 경우가 0이어야 함(작업 지시서 7에 더한 기준, docs/ios_결정기록.md 8장). 0.1초와 0.2초 간격은 만들 수 없어 확인하지 못함으로 적음. "
+        "진행 막대 끝의 틈과 아래 단서의 모양은 테스트가 찍기만 하고 사람이 확대 캡처로 판단함(docs/ios_화면비교.md)")
 
     # 17 받는 쪽 단위 테스트(작업 지시서 4의 3-3)
     remote_suites = ["StrictJSONTests", "ReleaseKeyTests", "ReleaseRunTests", "RemoteMergeTests", "RemoteStoreTests", "RemoteBridgeTests", "ReleaseNetworkTests"]
@@ -1017,6 +1019,19 @@ def cmd_render(out_dir, doc_path):
         lines.append(f"| {r.get('device', '')} | {r.get('os', '')} | {esc(r.get('case', ''))} | {esc(r.get('result', ''))} | {esc(r.get('sequence', r.get('reason', '')))} | "
                      f"{r.get('pointerdown', '')}/{r.get('pointerup', '')} | {r.get('touchstart', '')}/{r.get('touchend', '')} | {esc(', '.join(r.get('points') or []))} | {r.get('realClicks', '')} | {r.get('madeClicks', '')} | "
                      f"{r.get('pressToPressMs', '')} | {r.get('releaseToPressMs', '')} | {r.get('filledDelta', '')} |")
+    interval_rows = [r for r in pick(rows, "fasttap") if "missingClicks" in r]
+    if interval_rows:
+        lines.append("")
+        lines.append("간격 검사의 세 기준(docs/ios_결정기록.md 8장): 끝 상태와 들어간 입력 수가 누른 수와 같고, 웹이 채운 수가 손가락 click 이 오지 않은 누름 수와 같고(다 오면 0), "
+                     "누른 수보다 많이 들어간 요소가 없어야 해요. 손가락 click 이 오지 않은 누름 수는 누른 수에서 웹이 처음 click 을 만들어 보내기 전에 온 손가락 click 수를 뺀 것이에요. "
+                     "채운 뒤에 온 손가락 click 은 웹이 늦은 click 으로 버리는 것이라 따로 적어요.")
+        lines.append("")
+        lines.append("| 기기 | iOS | 경우 | 끝 상태 | 누른 수 | 들어간 입력 | 채우기 전 손가락 click | 채운 뒤 손가락 click | click 이 오지 않은 누름 | 채운 수 | 누른 수보다 많이 들어감 |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for r in interval_rows:
+            lines.append(f"| {r.get('device', '')} | {r.get('os', '')} | {esc(r.get('case', ''))} | {'맞음' if r.get('endOK') is True else '틀림'} | "
+                         f"{r.get('presses', '')} | {r.get('entered', '')} | {r.get('realClicksBeforeFill', '')} | {r.get('realClicksAfterFill', '')} | "
+                         f"{r.get('missingClicks', '')} | {r.get('filledDelta', '')} | {'있음' if r.get('over') is not False else '없음'} |")
     for r in pick(rows, "fasttap-card"):
         lines.append("")
         lines.append(f"- 측정 카드({r.get('device')}, iOS {r.get('os')}): '채운 누름' {r.get('filledShown')}(기록 파일 {r.get('filledStored')})")

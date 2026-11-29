@@ -166,9 +166,15 @@ final class FastTapTests: XCTestCase {
         let handle = start("fast-triple", answers: ExampleA.answers, path: "/marks", route: "/marks")
         let cell = handle.markCell(3)
         XCTAssertTrue(cell.waitForExistence(timeout: 5))
+        TapTimeline.clearLogs(handle)
         cell.tap(withNumberOfTaps: 3, numberOfTouches: 1)
         Thread.sleep(forTimeInterval: 0.9)
-        let events = handle.takeEvents()
+        let (raw, trace) = TapTimeline.takeLogs(handle)
+        let events = TapEvents(raw)
+        // 판정보다 먼저 시각과 웹 판단이 든 기록을 남긴다(결정기록 7.8 의 세 번 누름 건, iOS 18.4 에서 끝 상태가 갈린 적이 있다).
+        let end = "3번 칸 data-mark \(handle.markOf(3) ?? "?"), 버린 누름 알림 \(handle.noticeCount())"
+        TapTimeline.write(TapTimeline.classify(index: 1, events: raw, trace: trace, endState: end),
+                          title: "빠른 누름 테스트의 표시 칸 세 번 빠르게(앱을 켜고 표시 화면을 연 뒤 첫 누름)", name: "fasttap-triple")
         record("세 번 빠르게 누름(표시 칸)", events, result: cell.label)
         // 끝 상태(표시 없음)는 누르기 전과 같아서, 누름 셋이 실제로 처리됐는지(손가락 click 과 채운 click 이 모두 셋)도 본다.
         XCTAssertEqual(events.count("touchend"), 3, "손뗌 셋이 웹에 왔다: \(events.sequence)")
@@ -341,22 +347,62 @@ final class FastTapTests: XCTestCase {
 
     // MARK: 7. 간격을 바꿔 가며 두 번 누름(측정 중)
 
+    /// 판단 기록(TapTimeline)이 이벤트 열에 더한 줄. 문서의 이벤트 열에는 웹이 받은 이벤트만 적는다.
+    private static let timelineRows: Set<String> = ["observed-down", "accepted-click", "observed-mousedown", "viewport-resize"]
+
+    /// 간격 검사의 한 경우(작업 지시서 7에 더한 기준, docs/ios_결정기록.md 8장). 경우마다 아래 셋을 본다.
+    /// 1. 끝 상태가 맞고, 들어간 입력 수(웹의 보호를 지나 들어간 click)가 누른 수와 같다.
+    /// 2. 웹이 채운 수(기록 파일의 채운 누름이 늘어난 수)는 손가락 click 이 오지 않은 누름 수와 같다. click 이 다 왔으면 0이다.
+    ///    손가락 click 이 오지 않은 누름 수는 누른 수에서, 웹이 처음 click 을 만들어 보내기 전에 온 손가락 click 수를 뺀 것이다.
+    ///    채운 뒤에 온 손가락 click 은 채운 누름의 click 이 늦게 온 것이라 웹이 버린다(웹 0.3.5 의 채운 곳의 장부). 따로 센다.
+    /// 3. 누른 수보다 많이 들어간 요소가 없다.
+    /// 웹 0.3.5 는 앞 click 뒤 0.4초 안에 시작한 누름의 click 이 오지 않으면 채운다. 0.4초 간격은 채울 수 있고, 0.5초 간격은 첫 누름을
+    /// 0.1초쯤 넘게 누르고 있었을 때만 채운다. 그래서 두 간격의 "채움 0" 기대를 이 셋으로 바꿨다. 웹이 채우지 않는 범위에서 click 이
+    /// 빠지면 입력이 실제로 빠진 것이라 기준 1에서 실패한다.
+    /// 판정 전에 이벤트 열과 센 값을 metrics.jsonl 에 남긴다. 돌려주는 값은 채운 수다.
+    private func intervalCase(_ handle: AppHandle, name: String, target: String, result: () -> String, ended: () -> Bool,
+                              send: () throws -> Void) throws -> Int {
+        let before = handle.runCounts() ?? (-1, -1)
+        TapTimeline.beginHeld(handle)
+        try send()
+        Thread.sleep(forTimeInterval: 1.0)
+        let trial = TapTimeline.collectHeld(handle, index: 0, endState: "")
+        let clicks = trial.events.filter { $0["type"] as? String == "click" }
+        let firstMade = clicks.firstIndex { $0["trusted"] as? Bool == false } ?? clicks.endIndex
+        let realBeforeFill = clicks[..<firstMade].filter { $0["trusted"] as? Bool == true }.count
+        let realAfterFill = clicks[firstMade...].filter { $0["trusted"] as? Bool == true }.count
+        let missing = max(0, trial.presses - realBeforeFill)
+        let over = trial.entered > trial.presses || trial.elementOver || !trial.overAt.isEmpty
+        let after = handle.waitRunCounts(timeout: 2) { $0.filled - before.filled == missing } ?? (-1, -1)
+        let filled = after.filled - before.filled
+        let endOK = ended()
+        let events = TapEvents(trial.events.filter { !Self.timelineRows.contains($0["type"] as? String ?? "") })
+        record(name, events, result: result(),
+               extra: ["measure": true, "target": target, "filledDelta": filled, "discardedDelta": after.discarded - before.discarded,
+                       "endOK": endOK, "presses": trial.presses, "entered": trial.entered, "realClicksBeforeFill": realBeforeFill,
+                       "realClicksAfterFill": realAfterFill, "missingClicks": missing, "over": over, "lateDrop": trial.lateDrop,
+                       "heldFill": trial.heldFill, "liftFill": trial.liftFill])
+        XCTAssertTrue(endOK, "\(name): 끝 상태가 맞다: \(result()), \(events.sequence)")
+        XCTAssertEqual(trial.presses, 2, "\(name): 두 번 눌렀다: \(events.sequence)")
+        XCTAssertEqual(trial.entered, trial.presses, "\(name): 들어간 입력 수가 누른 수와 같다: \(events.sequence)")
+        XCTAssertEqual(filled, missing, "\(name): 웹이 채운 수가 손가락 click 이 오지 않은 누름 수와 같다(다 왔으면 0): \(events.sequence)")
+        XCTAssertFalse(over, "\(name): 누른 수보다 많이 들어간 요소가 없다: \(events.sequence)")
+        return filled
+    }
+
     func testIntervalsWhileMeasuring() throws {
         let handle = AppHandle(name: "fast-measure")
         handle.launch(extra: ["-SAEventLog"])
         startMeasurement(handle)
 
-        // 측정 중 답 키를 아주 빠르게 두 번: 채운 누름이 1 늘어난다.
+        // 측정 중 답 키를 아주 빠르게 두 번: 1번과 2번에 3이 들어가 지금 칸이 3번이 된다. 둘째 click 이 오지 않아 채운 누름이 1 늘어난다.
         Thread.sleep(forTimeInterval: 0.6)
-        _ = handle.takeEvents()
-        handle.key("3").doubleTap()
-        let moved = handle.nowNumber(3).waitForExistence(timeout: 3)
-        let afterKey = handle.waitRunCounts { $0.filled == 1 }
-        let keyEvents = handle.takeEvents()
-        record("측정 중 답 키 아주 빠르게(doubleTap)", keyEvents, result: "채운 누름 \(afterKey?.filled ?? -1), 버린 누름 \(afterKey?.discarded ?? -1), 답 \(sortedAnswers(handle))",
-               extra: ["measure": true, "target": "아주 빠르게", "filledDelta": afterKey?.filled ?? -1, "discardedDelta": afterKey?.discarded ?? -1])
-        XCTAssertTrue(moved, "두 문항에 들어가 지금 칸이 3번: \(keyEvents.sequence)")
-        XCTAssertEqual(afterKey?.filled, 1, "답 키의 아주 빠른 두 번 누름에서 채운 누름 1: \(keyEvents.sequence)")
+        let keyFilled = try intervalCase(handle, name: "측정 중 답 키 아주 빠르게(doubleTap)", target: "아주 빠르게",
+                                         result: { "채운 누름 \(handle.runCounts()?.filled ?? -1), 버린 누름 \(handle.runCounts()?.discarded ?? -1), 답 \(self.sortedAnswers(handle))" },
+                                         ended: { handle.nowNumber(3).waitForExistence(timeout: 3) && self.stored(handle) { handle.answerMap() == [1: 3, 2: 3] } }) {
+            handle.key("3").doubleTap()
+        }
+        XCTAssertEqual(keyFilled, 1, "답 키의 아주 빠른 두 번 누름에서 채운 누름 1")
 
         // 나머지 답을 넣고 표시 화면으로 간다.
         handle.enterAnswers(from: 3, to: 30)
@@ -374,30 +420,22 @@ final class FastTapTests: XCTestCase {
             ("따로 보낸 누름, 0.4초", "0.4초", 3),
             ("따로 보낸 누름, 0.5초", "0.5초", 4),
         ]
-        var total = afterKey?.filled ?? 0
         for c in cases {
             let cell = handle.markCell(c.cell)
             handle.reveal(cell)
             XCTAssertTrue(cell.label.hasSuffix("표시 없음"), cell.label)
-            let before = handle.runCounts() ?? (-1, -1)
-            _ = handle.takeEvents()
-            switch c.target {
-            case "아주 빠르게": cell.doubleTap()
-            case "0.3초": try TouchSynth.spacedTaps(at: center(cell), interval: 0)
-            case "0.4초": try TouchSynth.spacedTaps(at: center(cell), interval: 0.4)
-            default: try TouchSynth.spacedTaps(at: center(cell), interval: 0.5)
+            let filled = try intervalCase(handle, name: "측정 중 표시 칸 \(c.name)", target: c.target, result: { cell.label },
+                                          ended: { cell.label.hasSuffix("찍음") && self.stored(handle) { handle.storedMarks()[String(c.cell)] == "guess" } }) {
+                switch c.target {
+                case "아주 빠르게": cell.doubleTap()
+                case "0.3초": try TouchSynth.spacedTaps(at: center(cell), interval: 0)
+                case "0.4초": try TouchSynth.spacedTaps(at: center(cell), interval: 0.4)
+                default: try TouchSynth.spacedTaps(at: center(cell), interval: 0.5)
+                }
             }
-            Thread.sleep(forTimeInterval: 1.0)
-            let events = handle.takeEvents()
-            let after = handle.waitRunCounts(timeout: 1.5) { $0.filled >= before.filled } ?? (-1, -1)
-            let filled = after.filled - before.filled
-            total = after.filled
-            record("측정 중 표시 칸 \(c.name)", events, result: cell.label,
-                   extra: ["measure": true, "target": c.target, "filledDelta": filled, "discardedDelta": after.discarded - before.discarded])
-            XCTAssertTrue(cell.label.hasSuffix("찍음"), "\(c.name): 찍음이 된다: \(cell.label), \(events.sequence)")
             if c.target == "아주 빠르게" { XCTAssertEqual(filled, 1, "아주 빠른 두 번 누름에서 채운 누름 1") }
-            if c.target == "0.4초" || c.target == "0.5초" { XCTAssertEqual(filled, 0, "\(c.target) 간격에서는 채운 누름이 늘지 않는다") }
         }
+        let total = handle.runCounts()?.filled ?? -1
         for target in ["0.1초", "0.2초"] {
             recordMetric(["kind": "fasttap", "case": "측정 중 표시 칸 \(target)", "device": TestEnv.deviceTag, "os": UIDevice.current.systemVersion, "measure": true, "target": target,
                           "result": "만들 수 없음", "reason": "이 Xcode 의 누름 만들기 장치로는 누름 시작 사이를 0.07초 남짓과 0.28초 사이로 만들 수 없음"])
@@ -476,12 +514,336 @@ final class FastTapTests: XCTestCase {
         let discarded = after.discarded - before.discarded
         record("점수 해부: 고른 자리를 곧 다시 누름", events, result: "고른 칩 \(g1["checked"] ?? ""), 버린 누름 +\(discarded), 스크롤 \(g0["scrollTop"] ?? "") -> \(g1["scrollTop"] ?? ""), 손가락 자리의 요소 '\(under)'",
                extra: ["measure": true, "discardedDelta": discarded, "filledDelta": after.filled - before.filled])
-        XCTAssertEqual(events.realClicks.count, 2, "두 누름 모두 click 으로 왔다: \(events.sequence)")
+        // iOS 18.4 의 WebKit 은 가끔 둘째 누름의 click 을 보내지 않고 누르는 동안 dblclick 만 보낸다(docs/ios_결정기록.md 3장, 22번 기록).
+        // 그때 웹은 손가락 아래 요소가 앞 click 과 달라 채우지 않는다(결정기록 7.8). 둘째 누름이 옮겨 온 자리에 들어가지 않았다는 끝은 같고,
+        // 보호가 버릴 click 이 오지 않았으니 버린 누름은 늘지 않는다. 그 경우인지는 웹이 받은 이벤트 차례로 가린다.
+        let lostByWebKit = events.realClicks.count == 1 && events.heldDoubleClickOnSecondPress
+        if lostByWebKit {
+            XCTAssertEqual(discarded, 0, "WebKit 이 둘째 click 을 보내지 않은 경우: 버릴 click 이 없다: \(events.sequence)")
+            XCTAssertEqual(events.madeClicks, [], "WebKit 이 둘째 click 을 보내지 않은 경우: 다른 요소라 채우지 않는다: \(events.sequence)")
+        } else {
+            XCTAssertEqual(events.realClicks.count, 2, "두 누름 모두 click 으로 왔다: \(events.sequence)")
+            XCTAssertEqual(discarded, 1, "둘째 누름은 보호가 버렸다(옮겨 온 자리에 들어가지 않음)")
+        }
         XCTAssertNotEqual((g1["scrollTop"] as? NSNumber)?.doubleValue ?? -1, (g0["scrollTop"] as? NSNumber)?.doubleValue ?? -1, "첫 누름으로 첫 줄이 보이게 스크롤됐다")
-        XCTAssertEqual(discarded, 1, "둘째 누름은 보호가 버렸다(옮겨 온 자리에 들어가지 않음)")
         XCTAssertEqual(g1["checked"] as? [String], ["grade-1"], "1등급만 골라져 있다")
         XCTAssertEqual(g1["modal"] as? Int, 0, "시트가 열리지 않았다")
         XCTAssertEqual(g1["open"] as? Int, g0["open"] as? Int, "펼친 것이 바뀌지 않았다")
         XCTAssertEqual(handle.route(), "/anatomy")
+    }
+}
+
+/// 지시서 7의 비교 전용 진입점. 정규 FastTapTests의 선택 범위와 분리한다.
+@MainActor
+final class WebVersionComparisonTests: XCTestCase {
+    private enum Scenario: String, CaseIterable {
+        case mark419
+        case key = "key678-67"
+        case mark290
+    }
+
+    private func problem(_ reason: String) -> NSError {
+        NSError(domain: "WebVersionComparison", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
+    }
+
+    private func write(_ value: [String: Any], to file: URL, once: Bool = false) throws {
+        let bytes = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+        try bytes.write(to: file, options: once ? .withoutOverwriting : .atomic)
+    }
+
+    func testWebVersions035Comparison() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard env["SA_COMPARE_035"] == "1" else { throw XCTSkip("지시서 7의 버전 비교에서 실행해요") }
+        continueAfterFailure = false
+        guard let version = env["SA_COMPARE_VERSION"], ["0.3.3", "0.3.4", "0.3.5"].contains(version),
+              let first = Int(env["SA_COMPARE_FIRST"] ?? "1"), let last = Int(env["SA_COMPARE_LAST"] ?? "90"),
+              first >= 1, last <= 90, first <= last, TouchSynth.isAvailable else {
+            throw problem("웹 버전, 시작/끝 회차 또는 손가락 시험 장치를 확인해 주세요")
+        }
+        let folder = TestEnv.outDirectory.appendingPathComponent("compare035", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for ordinal in first...last {
+            let scenario = Scenario.allCases[(ordinal - 1) / 30]
+            let index = (ordinal - 1) % 30 + 1
+            try measure(scenario, index: index, ordinal: ordinal, version: version, folder: folder)
+        }
+    }
+
+    /// 원래 참가자 화면에서 답 30개를 넣은 뒤의 데이터를 복원한다. 1번과 2번 표시 칸은 실제로 누른다.
+    private func seed(_ scenario: Scenario, handle: AppHandle) throws {
+        var answers = scenario == .key ? [:] : ExampleA.answers
+        if scenario == .mark419 { answers[2] = 3 }
+        handle.seedSession(answers: answers)
+        guard scenario == .mark419 else { return }
+        guard var store = handle.storeJSON(), var sessions = store["sessions"] as? [[String: Any]],
+              sessions.count == 1 else { throw problem("진행자 측정용 예시 기록 생성 실패") }
+        sessions[0]["seenBefore"] = NSNull()
+        sessions[0]["examTitle"] = "예시 시험 A"
+        sessions[0]["createdAt"] = "2026-11-28T09:56:45.342Z"
+        let inputs = Dictionary(uniqueKeysWithValues: answers.keys.map { (String($0), 1) })
+        // 11월 28일 공식 verify의 fast-measure-EB0F81FE/store/store.json에서 가져온 이력이다.
+        // 새 회차의 실제 입력 시각은 아래 XCTest가 받은 이벤트의 timeStamp에서만 읽는다.
+        let run: [String: Any] = ["id": "compare-run", "participant": "P01", "inputMode": "keypad",
+            "plannedExamId": "sample-a", "sessionId": "s1", "examId": "sample-a",
+            "startedAt": 1_795_859_800_626, "examSelectAt": 1_795_859_802_097, "inputStartAt": 1_795_859_805_348,
+            "firstInputAt": 1_795_859_807_491, "inputDoneAt": 1_795_859_908_026, "reviewConfirmAt": 1_795_859_909_559,
+            "itemInputs": inputs,
+            "filledTaps": 1, "filledHeldTaps": 0, "discardedTaps": 0,
+            "screens": [["screen": "start", "at": 1_795_859_800_633], ["screen": "exams", "at": 1_795_859_802_097],
+                        ["screen": "input", "at": 1_795_859_805_348], ["screen": "review", "at": 1_795_859_908_033]]]
+        store["sessions"] = sessions
+        store["testRuns"] = [run]
+        store["activeRunId"] = "compare-run"
+        store["inputMode"] = "keypad"
+        try write(store, to: handle.storeFile)
+    }
+
+    private func dom(_ handle: AppHandle) -> [String: Any]? {
+        handle.evaluate("""
+        const marks = {}, cells = {};
+        for (const e of document.querySelectorAll('button[data-mark-cell]')) marks[e.dataset.markCell] = e.dataset.mark;
+        for (const e of document.querySelectorAll('[data-cell]')) cells[e.dataset.cell] = e.getAttribute('aria-label');
+        const no = document.querySelector('[data-testid="now-no"]')?.textContent.match(/[0-9]+/);
+        return {route: document.documentElement.dataset.route, scale: window.visualViewport.scale,
+          marks, cells, currentItem: no ? Number(no[0]) : null, shellVersion: window.__SA_APP__?.appVersion,
+          dialogs: document.querySelectorAll('[aria-modal="true"]').length};
+        """) as? [String: Any]
+    }
+
+    private func session(_ store: [String: Any]?) -> [String: Any]? {
+        guard let current = store?["currentId"] as? String, let sessions = store?["sessions"] as? [[String: Any]] else { return nil }
+        return sessions.first { $0["id"] as? String == current }
+    }
+
+    private func sampleRow(_ s: TapTimeline.Trial, intended: String) -> [String: Any] {
+        let down = s.events.filter { $0["type"] as? String == "observed-down" && $0["trusted"] as? Bool == true }
+        let click = s.events.filter { $0["type"] as? String == "accepted-click" && ($0["target"] as? String)?.isEmpty == false }
+        let physical = s.events.filter { $0["type"] as? String == "pointerdown" && $0["trusted"] as? Bool == true }
+        let stamps = physical.compactMap { ($0["ts"] as? NSNumber)?.doubleValue }
+        let gaps = zip(stamps.dropFirst(), stamps).map { ($0 - $1) }
+        let tap = TapEvents(s.events)
+        return ["events": s.events, "trace": s.trace, "physicalDowns": physical.count, "observedDowns": down.count,
+                "targetPresses": down.filter { $0["control"] as? String == intended }.count,
+                "targetEntered": click.filter { $0["control"] as? String == intended }.count,
+                "intended": intended, "pressedByElement": s.pressedByElement, "enteredByElement": s.enteredByElement,
+                "overAt": s.overAt, "domElementOver": s.elementOver || !s.overAt.isEmpty,
+                "rawRealClicks": tap.realClicks, "rawMadeClicks": tap.madeClicks,
+                "accepted": click.count, "pressToPressMs": gaps, "holdMs": tap.holds,
+                "touchStartGapsMs": tap.pressToPress, "releaseToPressMs": tap.releaseToPress,
+                "scaleBefore": s.scaleBefore as Any? ?? NSNull(), "scaleAfter": s.scaleAfter as Any? ?? NSNull(),
+                "peakScale": s.peakScale as Any? ?? NSNull(), "zoomed": s.zoomed]
+    }
+
+    private func prelude(_ handle: AppHandle, number: Int) throws -> [String: Any] {
+        let cell = handle.markCell(number)
+        guard cell.waitForExistence(timeout: 5), cell.isHittable else { throw problem("선행 표시 칸이 보이지 않아요") }
+        TapTimeline.beginHeld(handle, web034Diagnostics: true)
+        if number == 1 { cell.doubleTap() } else { try TouchSynth.spacedTaps(at: center(cell), interval: 0) }
+        Thread.sleep(forTimeInterval: 1.0)
+        let s = TapTimeline.collectHeld(handle, index: number, endState: "")
+        var row = sampleRow(s, intended: "mark:\(number)")
+        row["mark"] = handle.markOf(number) as Any? ?? NSNull()
+        row["number"] = number
+        return row
+    }
+
+    /// 입력 전에 실제 저장된 세션에서 바뀐 답과 표시를 관찰한 대상별 누름과 대조한다.
+    private func excess(_ original: [String: Any], _ updated: [String: Any], events: [[String: Any]]) -> [String: Int] {
+        let down = events.filter { $0["type"] as? String == "observed-down" && $0["trusted"] as? Bool == true }
+        let pressed = Dictionary(grouping: down.compactMap { $0["control"] as? String }, by: { $0 }).mapValues(\.count)
+        let oldAnswers = original["answers"] as? [String: Int] ?? [:]
+        let answers = updated["answers"] as? [String: Int] ?? [:]
+        var required: [String: Int] = [:]
+        for (n, value) in answers where oldAnswers[n] != value { required["key:\(value)", default: 0] += 1 }
+        let oldMarks = original["marks"] as? [String: String] ?? [:]
+        let marks = updated["marks"] as? [String: String] ?? [:]
+        let cycle = ["none", "doubt", "guess"]
+        for key in Set(oldMarks.keys).union(marks.keys) {
+            guard let a = cycle.firstIndex(of: oldMarks[key] ?? "none"),
+                  let b = cycle.firstIndex(of: marks[key] ?? "none") else { continue }
+            required["mark:" + key] = (b - a + 3) % 3
+        }
+        var extra: [String: Int] = [:]
+        for (control, count) in required where count > pressed[control, default: 0] {
+            extra[control] = count - pressed[control, default: 0]
+        }
+        return extra
+    }
+
+    /// 회차 준비 중 최초 화면을 한 번도 그리지 못한 경우만 최대 3번 시도한다.
+    /// 화면 이동이나 실제 누름을 보내기 전에 이 함수를 벗어나므로, 목표 입력을 되풀이할 수 없다.
+    private func launchForComparison(_ scenario: Scenario, name: String, version: String,
+                                     preparing: URL, row: inout [String: Any]) throws -> AppHandle {
+        var attempts: [[String: Any]] = []
+        for attempt in 1...3 {
+            let handle = AppHandle(name: "compare-\(version)-\(name)-prep\(attempt)")
+            let appRun = handle.runDirectory.lastPathComponent
+            let start = Date().timeIntervalSince1970
+            row["appRun"] = appRun
+            row["startupAttempt"] = attempt
+            try write(row, to: preparing, once: attempt == 1)
+            try seed(scenario, handle: handle)
+            var keepRunning = false
+            defer { if !keepRunning && handle.app.state != .notRunning { handle.terminate() } }
+            handle.launch(extra: ["-SAEventLog"], waitForStart: false)
+            _ = handle.waitForStats(timeout: 35) { data in
+                (data["rendered"] as? Int ?? 0) > 0 || data["failure"] as? String != nil
+            }
+            let stats = handle.shellStats()
+            let rendered = stats["rendered"] as? Int ?? 0
+            let failure = stats["failure"] as? String
+            let webExists = handle.web.exists
+            let ready = rendered > 0 && failure == nil && (webExists || handle.web.waitForExistence(timeout: 5))
+            let reason = failure ?? (ready ? "ready" : (rendered == 0 ? "startupRenderNotObserved" : "webViewMissingAfterRender"))
+            let retryable = rendered == 0 && (failure == nil || ["timeout", "blankPage", "loadFailed", "webProcessCrashed"].contains(reason))
+            attempts.append(["attempt": attempt, "appRun": appRun, "start": start, "end": Date().timeIntervalSince1970,
+                             "rendered": rendered, "failure": failure as Any? ?? NSNull(), "outcome": reason,
+                             "webViewExists": ready || webExists, "ready": ready,
+                             "willRetry": !ready && retryable && attempt < 3, "physicalInputStarted": false,
+                             "statsPath": "runs/\(appRun)/probe/shell-stats.json"])
+            row["startupAttempts"] = attempts
+            try write(row, to: preparing)
+            if ready {
+                keepRunning = true
+                return handle
+            }
+            if !retryable || attempt == 3 { throw problem("입력 전 앱 준비 실패: \(name) \(attempt)번째, \(reason)") }
+        }
+        throw problem("입력 전 앱 준비 시도를 모두 사용했어요: " + name)
+    }
+
+    private func measure(_ scenario: Scenario, index: Int, ordinal: Int, version: String, folder: URL) throws {
+        let name = String(format: "%@-%02d", scenario.rawValue, index)
+        let base = folder.appendingPathComponent(name)
+        let started = base.appendingPathExtension("started")
+        let file = base.appendingPathExtension("json")
+        let signal = base.appendingPathExtension("pending")
+        let preparing = base.appendingPathExtension("preparing")
+        guard [started, file, signal, preparing].allSatisfy({ !FileManager.default.fileExists(atPath: $0.path) }) else {
+            throw problem("이미 준비 또는 측정한 회차예요: " + name)
+        }
+        var row: [String: Any] = ["case": scenario.rawValue, "trial": index, "ordinal": ordinal,
+            "device": TestEnv.deviceTag, "os": TapTimeline.os, "version": version,
+            "preparationStart": Date().timeIntervalSince1970, "measurementGestureStarted": false]
+        let h = try launchForComparison(scenario, name: name, version: version, preparing: preparing, row: &row)
+        defer { if h.app.state != .notRunning { h.terminate() } }
+        let key = scenario == .key
+        let route = key ? "/input" : (scenario == .mark419 ? "/review" : "/marks")
+        h.open(key ? "/input?input=keypad" : route, route: route)
+        guard let initial = dom(h), initial["shellVersion"] as? String == version else { throw problem("실행 버전 불일치") }
+        var prep: [[String: Any]] = []
+        if scenario == .mark419 {
+            row["setupTimeSource"] = "11월 28일 공식 verify의 fast-measure-EB0F81FE/store/store.json에 있던 진행자 측정 이력. 이 회차의 실제 입력 간격은 events[].ts에서 계산"
+            guard h.runCounts() != nil else { throw problem("진행자 측정이 활성화되지 않았어요") }
+            let next = h.button("맞아요, 다음으로")
+            guard next.waitForExistence(timeout: 5) else { throw problem("입력 확인 화면의 다음 버튼이 없어요") }
+            h.reveal(next)
+            TapTimeline.beginHeld(h, web034Diagnostics: true)
+            next.tap()
+            h.waitForRoute("/marks")
+            Thread.sleep(forTimeInterval: 0.7)
+            let navigation = TapTimeline.collectHeld(h, index: 0, endState: "/marks")
+            row["reviewToMarks"] = sampleRow(navigation, intended: "맞아요, 다음으로")
+            try write(row, to: preparing)
+            for number in [1, 2] {
+                let part = try prelude(h, number: number)
+                prep.append(part)
+                row["preparation"] = prep
+                try write(row, to: preparing)
+                if version == "0.3.5" && (part["domElementOver"] as? Bool == true || part["zoomed"] as? Bool == true) {
+                    var notice = row
+                    notice["stage"] = "preparation"
+                    notice["preparationElementOver"] = part["domElementOver"]
+                    notice["preparationZoomed"] = part["zoomed"]
+                    try write(notice, to: signal)
+                }
+            }
+        }
+        let target = key ? h.key("3") : h.markCell(3)
+        guard target.waitForExistence(timeout: 5), target.isHittable else { throw problem("비교 대상이 보이지 않아요") }
+        guard let before = dom(h), let storeBefore = h.storeJSON(), let old = session(storeBefore),
+              let oldAnswers = old["answers"] as? [String: Int] else { throw problem("누르기 전 상태를 읽을 수 없어요") }
+        let beforeMarks = before["marks"] as? [String: String] ?? [:]
+        guard key ? (oldAnswers.isEmpty && before["currentItem"] as? Int == 1) : beforeMarks["3"] == "none" else {
+            throw problem("누르기 전 대상 상태가 예상과 달라요")
+        }
+        row["preparation"] = prep
+        let prepOver = prep.contains { $0["domElementOver"] as? Bool == true }
+        let prepZoomed = prep.contains { $0["zoomed"] as? Bool == true }
+        row["preparationElementOver"] = prepOver
+        row["preparationZoomed"] = prepZoomed
+        row["preparationMatched"] = scenario != .mark419 || (beforeMarks["1"] == "guess" && beforeMarks["2"] == "guess"
+            && prep.allSatisfy { $0["targetPresses"] as? Int == 2 && $0["targetEntered"] as? Int == 2 } && !prepOver && !prepZoomed)
+        switch scenario {
+        case .mark419: row["timingMethod"] = "원본 testIntervalsWhileMeasuring과 같은 spacedTaps(interval: 0.4), 과거 실측 419ms"
+        case .key: row["timingMethod"] = "원본과 같은 tap, 0.3초 대기, doubleTap, 과거 실측 678ms와 67ms"
+        case .mark290: row["timingMethod"] = "기존 F와 같은 spacedTaps(interval: 0), 두 기록을 따로 보내 약 290ms를 목표로 함"
+        }
+        row["preparationMethod"] = scenario == .mark419 ? "예시 시험 A의 답 30개와 진행자 P01 활성 측정을 복원해 입력 확인 화면을 열고, 실제 다음 버튼으로 표시 화면에 들어가 1번과 2번 칸을 두 번씩 누름" : "독립 예시 시험 A 기록으로 앱을 켜고 대상 화면을 직접 엶"
+        row["before"] = before
+        row["storeBefore"] = storeBefore
+        let at = center(target)
+        let intended = key ? "key:3" : "mark:3"
+        TapTimeline.beginHeld(h, web034Diagnostics: true)
+        row["gestureStart"] = Date().timeIntervalSince1970
+        row["measurementGestureStarted"] = true
+        try write(row, to: started, once: true)
+        var gestureError: String?
+        do {
+            switch scenario {
+            case .key:
+                try TouchSynth.tap(at: at)
+                Thread.sleep(forTimeInterval: 0.3)
+                target.doubleTap()
+            case .mark419:
+                try TouchSynth.spacedTaps(at: at, interval: 0.4)
+            case .mark290:
+                try TouchSynth.spacedTaps(at: at, interval: 0)
+            }
+        } catch { gestureError = String(describing: error) }
+        row["gestureEnd"] = Date().timeIntervalSince1970
+        Thread.sleep(forTimeInterval: 1.4)
+        row["settledAt"] = Date().timeIntervalSince1970
+        let sample = TapTimeline.collectHeld(h, index: index, endState: "")
+        row.merge(sampleRow(sample, intended: intended)) { _, value in value }
+        var measuredBefore = before
+        measuredBefore["scaleAtDOMRead"] = before["scale"]
+        measuredBefore["scale"] = sample.scaleBefore as Any? ?? NSNull()
+        row["before"] = measuredBefore
+        var over = sample.elementOver || !sample.overAt.isEmpty
+        let zoomed = sample.zoomed
+        row["elementOver"] = over
+        row["stage"] = "measurement"
+        if version == "0.3.5" && (over || zoomed) { try write(row, to: signal) }
+        let after = dom(h)
+        let storeAfter = h.storeJSON()
+        let updated = session(storeAfter)
+        let extra = updated.map { excess(old, $0, events: sample.events) }
+        over = over || extra?.isEmpty == false
+        let answers = updated?["answers"] as? [String: Int]
+        let marks = updated?["marks"] as? [String: String] ?? [:]
+        let expected = key ? "1=3,2=3,3=3;4번" : "guess"
+        let expectedAnswers = ["1": 3, "2": 3, "3": 3]
+        let current = after?["currentItem"] as? Int
+        let domMark = (after?["marks"] as? [String: String])?["3"]
+        let actual = key ? (answers?.keys.sorted().map { "\($0)=\(answers?[$0] ?? -1)" }.joined(separator: ",") ?? "?") + ";\(current ?? -1)번" : domMark ?? "?"
+        row["after"] = after as Any? ?? NSNull()
+        row["storeAfter"] = storeAfter as Any? ?? NSNull()
+        row["storedExcessByControl"] = extra as Any? ?? NSNull()
+        row["elementOver"] = over
+        row["expectedEndState"] = expected
+        row["endState"] = actual
+        row["wrongEnd"] = key ? (answers != expectedAnswers || current != 4) : (domMark != "guess" || marks["3"] != "guess")
+        let taps = key ? 3 : 2
+        row["expectedPresses"] = taps
+        let complete = gestureError == nil && after != nil && answers != nil && sample.scaleBefore != nil && sample.scaleAfter != nil
+            && row["physicalDowns"] as? Int == taps && row["observedDowns"] as? Int == taps
+            && (key ? current != nil : domMark != nil)
+        row["completeEvidence"] = complete
+        if let gestureError { row["gestureError"] = gestureError }
+        row["candidateSafetyFailure"] = version == "0.3.5" && (over || zoomed)
+        if version == "0.3.5" && (over || zoomed || prepOver || prepZoomed) { try write(row, to: signal) }
+        // 누락 또는 초과가 있어도 회차를 되풀이하지 않는다. 실행기가 30회씩 모은 뒤 원본으로 판정한다.
+        try write(row, to: file, once: true)
     }
 }

@@ -1555,3 +1555,314 @@ test.describe('채운 곳의 장부: 채운 뒤 늦게 온 진짜 click 버리�
     }
   });
 });
+
+test.describe('0.3.5 누르는 동안 온 dblclick과 연속 손뗌', () => {
+  const mark = '[data-mark-cell="3"]';
+  const key = '[data-key="3"]';
+  const targets = [['표시 칸', mark], ['답 키', key]] as const;
+
+  async function openTarget(page: Page, selector: string): Promise<Pt> {
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await seedAndOpen(page, selector === mark ? all : {}, selector === mark ? '/marks' : '/input?input=keypad');
+    await expectHash(page, selector === mark ? '/marks' : '/input');
+    await countFills(page);
+    // 설정과 렌더링이 끝나면 시계를 멈춘다. 이후 입력 사이의 간격은 테스트 호출 속도에 영향을 받지 않는다.
+    await page.clock.pauseAt(start + 3_600_000);
+    await page.evaluate((selector) => {
+      document.documentElement.dataset.entered = '0';
+      document.addEventListener('click', e => {
+        if (e.composedPath().some(node => node instanceof Element && node.matches(selector))) {
+          const data = document.documentElement.dataset;
+          data.entered = String(Number(data.entered) + 1);
+        }
+      });
+    }, selector);
+    return centerOf(page, selector);
+  }
+
+  async function expectEntered(page: Page, selector: string, n: number): Promise<void> {
+    // 표시 없음은 0번과 3번의 끝 상태가 같아서, 보호를 통과해 버튼에서 전파된 click 수도 따로 확인한다.
+    await expect(page.locator('html')).toHaveAttribute('data-entered', String(n));
+    if (selector === mark) {
+      await expect(page.locator(mark)).toHaveAttribute('data-mark', ['none', 'doubt', 'guess'][n % 3]!);
+    } else {
+      expect(await answersOf(page)).toEqual(Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, 3])));
+    }
+  }
+
+  async function heldDebts(page: Page): Promise<number[]> {
+    return page.evaluate(() => {
+      const log = (window as Window & { __saTapTrace?: { what: string; rule: string; owed: number }[] }).__saTapTrace ?? [];
+      return log.filter(row => row.what === 'ledger' && row.rule === 'held').map(row => row.owed);
+    });
+  }
+
+  // 맥 실패 원본 77626e4. 숫자는 이벤트 행의 now(받은 때)와 ts(이벤트 자체의 시각)다.
+  // down은 pointerdown, touchstart 순서이고 up은 pointerup, touchend 순서다. 두 이벤트의 now, ts는 각각 같다.
+  type EventRow = [now: number, ts: number, event: 'down' | 'up' | 'click1' | 'dbl2'];
+  const samples: { name: string; rows: EventRow[]; filled: number[] }[] = [
+    { name: '표시 원본 419ms', filled: [2], rows: [
+      [122159, 122157, 'down'], [122239, 122224, 'up'], [122241, 122241, 'click1'],
+      [122592, 122576, 'down'], [122658, 122658, 'dbl2'], [122659, 122641, 'up'],
+    ] },
+    { name: '답 키 원본 678ms와 67ms', filled: [1, 2], rows: [
+      [3327, 3321, 'down'], [3394, 3388, 'up'], [3519, 3519, 'click1'], [4012, 3999, 'down'],
+      [4077, 4066, 'up'], [4079, 4066, 'down'], [4128, 4128, 'dbl2'], [4128, 4116, 'up'],
+    ] },
+  ];
+  for (const sample of samples) {
+    for (const [name, selector] of targets) {
+      test(`${sample.name}을 ${name}에서 재생하면 늦은 click을 채운 수만큼 버린다`, async ({ page }) => {
+        // 기존 이벤트 생성기를 쓰면서 DOM timeStamp도 원본 간격으로 맞춘다. 두 원본 모두 마지막 up의 ts가 dbl2보다 이르다.
+        await page.addInitScript(() => {
+          const w = window as Window & { __recordedStamp?: number };
+          for (const type of ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'click', 'dblclick']) {
+            window.addEventListener(type, e => {
+              if (w.__recordedStamp !== undefined) Object.defineProperty(e, 'timeStamp', { value: w.__recordedStamp });
+            }, true);
+          }
+        });
+        const p = await openTarget(page, selector);
+        const base = await page.evaluate(() => performance.now());
+        const first = sample.rows[0][0];
+        let previous = first;
+        for (const [now, ts, event] of sample.rows) {
+          if (now > previous) await page.clock.fastForward(now - previous);
+          previous = now;
+          await page.evaluate(stamp => { (window as Window & { __recordedStamp?: number }).__recordedStamp = stamp; }, base + ts - first);
+          if (event === 'click1') await clickAt(page, p, 1);
+          else if (event === 'dbl2') await dblclickAt(page, p, 2);
+          else await iosPress(page, p, { phase: event });
+        }
+        await page.evaluate(() => { delete (window as Window & { __recordedStamp?: number }).__recordedStamp; });
+        await page.clock.runFor(99);
+        expect(await fills(page)).toEqual([]);
+        await expectEntered(page, selector, 1);
+        await page.clock.runFor(1);
+        expect(await fills(page)).toEqual(sample.filled);
+        const entered = 1 + sample.filled.length;
+        await expectEntered(page, selector, entered);
+        expect(await heldDebts(page)).toEqual([sample.filled.length]);
+        for (const d of sample.filled) await clickAt(page, p, d);
+        expect(await traced(page, 'held-late-drop')).toBe(sample.filled.length);
+        await expectEntered(page, selector, entered);
+        await expect(page.getByTestId('tap-notice')).toHaveCount(0);
+        await iosPress(page, p, { thenClick: 1 });
+        await expectEntered(page, selector, entered + 1);
+      });
+    }
+  }
+
+  async function cancelOrOverlap(page: Page, p: Pt, cancel: boolean): Promise<void> {
+    const q = { x: p.x + 4, y: p.y };
+    const canTouch = await page.evaluate(() => {
+      try { return new Touch({ identifier: 1, target: document.body }).identifier === 1; } catch { return false; }
+    });
+    await pointerSteps(page, [{ type: 'pointerdown', at: p, id: 1 }]);
+    if (canTouch) await touchSteps(page, [{ type: 'touchstart', at: p, id: 1 }]);
+    if (cancel) {
+      await pointerSteps(page, [{ type: 'pointercancel', at: p, id: 1 }]);
+      if (canTouch) await touchSteps(page, [{ type: 'touchcancel', at: p, id: 1 }]);
+      return;
+    }
+    await pointerSteps(page, [{ type: 'pointerdown', at: q, id: 2, primary: false }]);
+    if (canTouch) await touchSteps(page, [{ type: 'touchstart', at: q, id: 2, others: [{ at: p, id: 1 }] }]);
+    await pointerSteps(page, [{ type: 'pointerup', at: q, id: 2, primary: false }]);
+    if (canTouch) await touchSteps(page, [{ type: 'touchend', at: q, id: 2, others: [{ at: p, id: 1 }] }]);
+    await pointerSteps(page, [{ type: 'pointerup', at: p, id: 1 }]);
+    if (canTouch) await touchSteps(page, [{ type: 'touchend', at: p, id: 1 }]);
+  }
+
+  for (const [name, selector] of targets) {
+    test(`${name}: 앞 click이 없어도 두 손뗌과 누르는 동안의 detail 2가 맞으면 둘을 채운다`, async ({ page }) => {
+      const p = await openTarget(page, selector);
+      await iosPress(page, p);
+      await page.clock.fastForward(67);
+      await iosPress(page, p, { dbl: 2 });
+      await page.clock.runFor(100);
+      expect(await fills(page)).toEqual([1, 2]);
+      expect(await heldDebts(page)).toEqual([2]);
+      await expectEntered(page, selector, 2);
+    });
+
+    for (const reason of ['앞선 끌기', '앞선 취소', '앞선 두 손가락', '사이에 다른 버튼', 'd가 k보다 작음', '앞 click의 detail 불일치', '앞 click에서 800ms 초과'] as const) {
+      test(`${name}: ${reason}이면 하나도 채우지 않고 장부를 열지 않는다`, async ({ page }) => {
+        const p = await openTarget(page, selector);
+        await iosPress(page, p, { thenClick: reason === '앞 click의 detail 불일치' ? 2 : 1 });
+        await page.clock.fastForward(30);
+        switch (reason) {
+          case '앞선 끌기':
+            await iosPress(page, p, { via: { x: p.x + 30, y: p.y } });
+            break;
+          case '앞선 취소':
+          case '앞선 두 손가락':
+            await cancelOrOverlap(page, p, reason === '앞선 취소');
+            break;
+          case '사이에 다른 버튼':
+            await iosPress(page, await centerOf(page, selector === mark ? '[data-mark-cell="4"]' : '[data-key="4"]'));
+            break;
+          case 'd가 k보다 작음':
+            await iosPress(page, p);
+            await page.clock.fastForward(20);
+            await iosPress(page, p);
+            break;
+          case '앞 click에서 800ms 초과':
+            await page.clock.fastForward(771);
+            break;
+        }
+        await iosPress(page, p, { dbl: 2 });
+        await page.clock.runFor(100);
+        expect(await fills(page)).toEqual([]);
+        expect(await heldDebts(page)).toEqual([]);
+        await expectEntered(page, selector, 1);
+      });
+    }
+
+    test(`${name}: 누르고 있는 동안 click이 이미 들어간 손뗌은 다시 쓰지 않는다`, async ({ page }) => {
+      const p = await openTarget(page, selector);
+      await iosPress(page, p, { phase: 'down' });
+      await page.clock.fastForward(10);
+      await clickAt(page, p, 1);
+      await page.clock.fastForward(5);
+      await iosPress(page, p, { phase: 'up' });
+      await page.clock.fastForward(60);
+      await iosPress(page, p, { dbl: 2 });
+      await page.clock.runFor(100);
+      expect(await fills(page)).toEqual([]);
+      expect(await heldDebts(page)).toEqual([]);
+      await expectEntered(page, selector, 1);
+    });
+
+    test(`${name}: 16px 안에서 이웃 버튼으로 옮겨 뗀 앞 누름을 채우지 않는다`, async ({ page }) => {
+      await openTarget(page, selector);
+      const neighbor = selector === mark ? '[data-mark-cell="4"]' : '[data-key="2"]';
+      const a = (await page.locator(selector).boundingBox())!;
+      const b = (await page.locator(neighbor).boundingBox())!;
+      const right = b.x > a.x;
+      const p = { x: right ? a.x + a.width - 2 : a.x + 2, y: a.y + a.height / 2 };
+      const q = { x: right ? b.x + 2 : b.x + b.width - 2, y: p.y };
+      expect(Math.abs(p.x - q.x)).toBeLessThanOrEqual(16);
+      expect(await page.evaluate(({ p, neighbor }) => !!document.elementFromPoint(p.x, p.y)?.closest(neighbor), { p: q, neighbor })).toBe(true);
+      await iosPress(page, p, { thenClick: 1 });
+      await page.clock.fastForward(30);
+      await iosPress(page, p, { to: q });
+      await page.clock.fastForward(40);
+      await iosPress(page, p, { dbl: 2 });
+      await page.clock.runFor(100);
+      expect(await fills(page)).toEqual([]);
+      expect(await heldDebts(page)).toEqual([]);
+      await expectEntered(page, selector, 1);
+    });
+
+    test(`${name}: 두 손뗌의 기다림 중 detail 2가 오면 손뗌 수 규칙만 하나를 채운다`, async ({ page }) => {
+      const p = await openTarget(page, selector);
+      await iosPress(page, p);
+      await page.clock.fastForward(67);
+      await iosPress(page, p, { dbl: 2 });
+      await page.clock.runFor(60);
+      await clickAt(page, p, 2);
+      await page.clock.runFor(100);
+      expect(await fills(page)).toEqual([1]);
+      expect(await heldDebts(page)).toEqual([]);
+      expect(await traced(page, 'fill')).toBe(1);
+      await clickAt(page, p, 1);
+      expect(await traced(page, 'late-drop')).toBe(1);
+      await expectEntered(page, selector, 2);
+    });
+
+    test(`${name}: 손뗌 전의 click 1과 기다림 중의 click 2를 받으면 두 규칙 모두 채우지 않는다`, async ({ page }) => {
+      const p = await openTarget(page, selector);
+      const box = (await page.locator(selector).boundingBox())!;
+      const far = { x: box.x + box.width - 3, y: p.y };
+      expect(far.x - p.x).toBeGreaterThan(24);
+      expect(await page.evaluate(({ far, selector }) => !!document.elementFromPoint(far.x, far.y)?.closest(selector), { far, selector })).toBe(true);
+      // 손뗌 전 click이 가운데로 온 경우와 좌표가 24px 넘게 달라진 채 같은 버튼에 온 경우를 차례로 시험한다.
+      let entered = 0;
+      for (const at of [p, far]) {
+        await iosPress(page, p, { phase: 'down' });
+        await page.clock.fastForward(10);
+        await clickAt(page, at, 1);
+        await page.clock.fastForward(5);
+        await iosPress(page, p, { phase: 'up' });
+        await page.clock.fastForward(60);
+        await iosPress(page, p, { dbl: 2 });
+        await page.clock.runFor(30);
+        await clickAt(page, p, 2);
+        entered += 2;
+        await page.clock.runFor(100);
+        expect(await fills(page)).toEqual([]);
+        expect(await traced(page, 'ledger')).toBe(0);
+        await expectEntered(page, selector, entered);
+        await page.clock.fastForward(1100);
+      }
+    });
+
+    test(`${name}: 마지막 두 손뗌을 채운 뒤 묶음 밖 첫 손뗌의 click은 받고 중복 둘만 버린다`, async ({ page }) => {
+      const p = await openTarget(page, selector);
+      await iosPress(page, p);
+      await page.clock.fastForward(410);
+      await iosPress(page, p);
+      await page.clock.fastForward(70);
+      await iosPress(page, p, { dbl: 2 });
+      await page.clock.runFor(100);
+      expect(await fills(page)).toEqual([1, 2]);
+      expect(await heldDebts(page)).toEqual([2]);
+      await expectEntered(page, selector, 2);
+      await clickAt(page, p, 1);
+      expect(await traced(page, 'held-late-drop')).toBe(0);
+      await expectEntered(page, selector, 3);
+      for (const detail of [1, 2]) {
+        await clickAt(page, p, detail);
+        expect(await traced(page, 'held-late-drop')).toBe(detail);
+        await expectEntered(page, selector, 3);
+      }
+      expect(await fills(page)).toEqual([1, 2]);
+      await expect(page.getByTestId('tap-notice')).toHaveCount(0);
+    });
+
+    for (const mouse of [true, false]) {
+      test(`${name}: ${mouse ? '마우스' : '안드로이드'}에서 두 click과 손뗌 뒤의 dblclick은 채우거나 버리지 않는다`, async ({ page }) => {
+        const p = await openTarget(page, selector);
+        await iosPress(page, p, { mouse, thenClick: 1 });
+        await page.clock.fastForward(65);
+        await iosPress(page, p, { mouse, thenClick: 2 });
+        await dblclickAt(page, p, 2);
+        await page.clock.runFor(100);
+        expect(await fills(page)).toEqual([]);
+        expect(await traced(page, 'ledger')).toBe(0);
+        expect(await traced(page, 'held-late-drop')).toBe(0);
+        await expectEntered(page, selector, 2);
+      });
+    }
+  }
+
+  for (const [prefix, selector] of [['키패드의 답 키: 마지막 문항', '[data-key="4"]'], ['표시 화면의 채점 버튼', '[data-testid="grade"]']] as const) {
+    test(`${prefix}: 첫 채움 뒤 화면이 바뀌면 새 화면의 버튼으로 입력이 들어가지 않는다`, async ({ page }) => {
+      const c = CASES.find(item => item.name.startsWith(prefix))!;
+      const start = Date.now();
+      await page.clock.install({ time: start });
+      const p = await c.setup(page);
+      await page.clock.pauseAt(start + 3_600_000);
+      await countFills(page);
+      await page.locator(selector).evaluate(original => {
+        document.documentElement.dataset.foreignClicks = '0';
+        document.addEventListener('click', e => {
+          const log = document.documentElement.dataset;
+          if (!e.composedPath().includes(original)) log.foreignClicks = String(Number(log.foreignClicks) + 1);
+        });
+      });
+      await iosPress(page, p);
+      await page.clock.fastForward(67);
+      await iosPress(page, p, { dbl: 2 });
+      await page.clock.runFor(100);
+      await c.check!(page);
+      await expect(page.locator('html')).toHaveAttribute('data-foreign-clicks', '0');
+      const sent = await fills(page);
+      expect([[1], [1, 2]]).toContainEqual(sent);
+      // 둘째를 실제로 보냈다면 새 화면의 보호에서 버려야 한다. 장부는 실제로 보낸 수까지만 갚는다.
+      expect(await heldDebts(page)).toEqual([sent.length]);
+      expect(await traced(page, 'discard')).toBe(sent.length - 1);
+    });
+  }
+});

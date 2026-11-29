@@ -638,6 +638,48 @@ final class WebVersionComparisonTests: XCTestCase {
         return extra
     }
 
+    /// 회차 준비 중 최초 화면을 한 번도 그리지 못한 경우만 최대 3번 시도한다.
+    /// 화면 이동이나 실제 누름을 보내기 전에 이 함수를 벗어나므로, 목표 입력을 되풀이할 수 없다.
+    private func launchForComparison(_ scenario: Scenario, name: String, version: String,
+                                     preparing: URL, row: inout [String: Any]) throws -> AppHandle {
+        var attempts: [[String: Any]] = []
+        for attempt in 1...3 {
+            let handle = AppHandle(name: "compare-\(version)-\(name)-prep\(attempt)")
+            let appRun = handle.runDirectory.lastPathComponent
+            let start = Date().timeIntervalSince1970
+            row["appRun"] = appRun
+            row["startupAttempt"] = attempt
+            try write(row, to: preparing, once: attempt == 1)
+            try seed(scenario, handle: handle)
+            var keepRunning = false
+            defer { if !keepRunning && handle.app.state != .notRunning { handle.terminate() } }
+            handle.launch(extra: ["-SAEventLog"], waitForStart: false)
+            _ = handle.waitForStats(timeout: 35) { data in
+                (data["rendered"] as? Int ?? 0) > 0 || data["failure"] as? String != nil
+            }
+            let stats = handle.shellStats()
+            let rendered = stats["rendered"] as? Int ?? 0
+            let failure = stats["failure"] as? String
+            let webExists = handle.web.exists
+            let ready = rendered > 0 && failure == nil && (webExists || handle.web.waitForExistence(timeout: 5))
+            let reason = failure ?? (ready ? "ready" : (rendered == 0 ? "startupRenderNotObserved" : "webViewMissingAfterRender"))
+            let retryable = rendered == 0 && (failure == nil || ["timeout", "blankPage", "loadFailed", "webProcessCrashed"].contains(reason))
+            attempts.append(["attempt": attempt, "appRun": appRun, "start": start, "end": Date().timeIntervalSince1970,
+                             "rendered": rendered, "failure": failure as Any? ?? NSNull(), "outcome": reason,
+                             "webViewExists": ready || webExists, "ready": ready,
+                             "willRetry": !ready && retryable && attempt < 3, "physicalInputStarted": false,
+                             "statsPath": "runs/\(appRun)/probe/shell-stats.json"])
+            row["startupAttempts"] = attempts
+            try write(row, to: preparing)
+            if ready {
+                keepRunning = true
+                return handle
+            }
+            if !retryable || attempt == 3 { throw problem("입력 전 앱 준비 실패: \(name) \(attempt)번째, \(reason)") }
+        }
+        throw problem("입력 전 앱 준비 시도를 모두 사용했어요: " + name)
+    }
+
     private func measure(_ scenario: Scenario, index: Int, ordinal: Int, version: String, folder: URL) throws {
         let name = String(format: "%@-%02d", scenario.rawValue, index)
         let base = folder.appendingPathComponent(name)
@@ -648,14 +690,11 @@ final class WebVersionComparisonTests: XCTestCase {
         guard [started, file, signal, preparing].allSatisfy({ !FileManager.default.fileExists(atPath: $0.path) }) else {
             throw problem("이미 준비 또는 측정한 회차예요: " + name)
         }
-        let h = AppHandle(name: "compare-\(version)-\(name)")
         var row: [String: Any] = ["case": scenario.rawValue, "trial": index, "ordinal": ordinal,
-            "device": TestEnv.deviceTag, "os": TapTimeline.os, "version": version, "appRun": h.runDirectory.lastPathComponent,
+            "device": TestEnv.deviceTag, "os": TapTimeline.os, "version": version,
             "preparationStart": Date().timeIntervalSince1970, "measurementGestureStarted": false]
-        try write(row, to: preparing, once: true)
+        let h = try launchForComparison(scenario, name: name, version: version, preparing: preparing, row: &row)
         defer { if h.app.state != .notRunning { h.terminate() } }
-        try seed(scenario, handle: h)
-        h.launch(extra: ["-SAEventLog"])
         let key = scenario == .key
         let route = key ? "/input" : (scenario == .mark419 ? "/review" : "/marks")
         h.open(key ? "/input?input=keypad" : route, route: route)

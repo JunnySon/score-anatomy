@@ -52,13 +52,11 @@
 // iOS 18.4 의 웹뷰는 0.29초 안팎 간격으로 같은 자리를 두 번 누르면 가끔 둘째 누름에서 손을 떼기도 전에 dblclick(detail 2)을 보내고
 // 그 누름의 click 은 끝내 보내지 않는다(이벤트: 누름, 손뗌, click 1, 누름, dblclick 2, 손뗌). 위의 규칙은 detail 2 인 click 이
 // 와야 움직여서 이 경우를 잡지 못한다. 보통의 두 번 누름에서는 dblclick 이 둘째 click 뒤, 곧 손을 뗀 뒤에 온다.
-// - 입력은 그대로 click 으로만 받는다. dblclick 은 "이 누름의 click 이 오지 않을 수 있다"는 신호로만 쓴다.
-// - 눌려 있는 누름에 같은 요소, 같은 자리(24px 안)로 dblclick 이 오면 그 누름에 표시를 해 둔다.
-// - 표시된 누름의 손뗌이 셀 수 있는 손뗌이고(끌기, 취소, 길게 누름, 두 손가락, 스크롤 중의 누름이 아님), 마지막으로 받은 click 과
-//   같은 요소, 같은 자리(24px 안)이고, 그 click 에서 0.4초(FILL_GAP_MS) 안이고, 그 click 과 이 손뗌 사이에 다른 손뗌이 없고,
-//   dblclick 의 detail 이 그 click 의 detail 보다 하나 크면, 손뗌 뒤 HELD_WAIT_MS 동안 그 누름의 click 을 기다린다.
-//   오지 않으면 그 누름의 click 하나(detail 은 dblclick 의 detail)를 손뗌 자리로 만들어 보낸다. pointer 와 touch 를 둘 다 받으면
-//   둘 다 이 조건을 채워야 한다. 하나라도 어긋나면 채우지 않는다(애매하면 채우지 않는다).
+// - 누르는 동안 같은 요소와 자리에서 온 dblclick만 표시하고, 손뗌 뒤 HELD_WAIT_MS 동안 진짜 click을 기다린다.
+// - 표시된 손뗌부터 거꾸로, 0.4초 안에 이어진 같은 요소의 유효한 손뗌 k개를 모은다. 두 이벤트 소스가 모두 오면 수와 자리가 맞아야 한다.
+// - detail이 k면 이전 click이 없어도 된다. detail이 더 크면 차이가 앞 click의 detail과 같고, 요소와 자리가 일치해야 한다.
+//   이때 첫 누름 시작은 앞 click에서 0.4초 안, 손뗌은 0.8초 안이어야 한다. 누르고 있던 시간을 손이 떨어져 있던 시간과 구분한다.
+// - 눌렀다 뗀 순서로 각 손뗌 시각의 보호를 거쳐 click을 보내고, 실제 보낸 수만큼 장부에 올린다.
 // - 기다리는 동안 그 자리에 click 이 오고 그 사이 그 자리에서 새로 뗀 누름이 없으면 그 누름의 click 이 온 것이라 채우지 않는다.
 //   다른 누름의 click(다른 자리이거나, 그 자리에서 새로 뗀 누름 뒤)이 먼저 오면 기다리던 누름을 먼저 채운 뒤 그 click 을 처리한다
 //   (누른 차례를 지킨다).
@@ -95,7 +93,7 @@ export const TAP_GUARD_PX = 24;
 
 /**
  * 빠진 누름 채우기: 한 묶음으로 세는 이어진 손뗌 사이(와 이 click 자신의 손뗌과 click 사이)의 가장 긴 간격(ms).
- * 아이폰 시뮬레이터에서 0.4초 간격으로 두 번 누르면 click 이 두 번 다 와서, 그보다 오래된 손뗌은 빠진 누름일 수 없다.
+ * 손뗌끼리의 묶음과 누르는 동안 온 dblclick의 앞 click에 적용하는 한도는 구분한다(결정기록 7.11).
  */
 export const FILL_GAP_MS = 400;
 
@@ -115,12 +113,15 @@ export const FILL_PRESS_MS = 400;
 export const FILL_HELD_DBLCLICK = true;
 
 /**
- * 누르는 동안 dblclick 이 온 누름을 뗀 뒤 그 누름의 click 을 기다리는 시간(ms). 이 안에 오지 않으면 하나 채운다.
+ * 누르는 동안 dblclick 이 온 누름을 뗀 뒤 그 누름의 click 을 기다리는 시간(ms). 이 안에 오지 않으면 손뗌 묶음을 확인한다.
  * 아이폰 시뮬레이터(iOS 26.4)에서 잰, 손을 뗀 뒤 그 누름의 click 이 오기까지의 시간은 약 2ms 였다
  * (docs/ios_결정기록.md 2장, docs/ios_검증결과.md 의 firstClickAfterTouchEndMs). 그 50배를 두어 일이 몰린 순간에 늦는 click 도
  * 기다리고, 늦었다고 느끼기 시작하는 0.1초는 넘지 않게 했다. 더 늦게 오는 진짜 click 은 FILL_LATE_MS 동안 장부로 버린다.
  */
 export const HELD_WAIT_MS = 100;
+
+/** 앞 click에서 묶음 첫 손뗌까지의 한도. 손을 떼고 있던 400ms와 유효한 누름의 최대 길이 400ms를 합한다. */
+export const HELD_GAP_MS = FILL_GAP_MS + FILL_PRESS_MS;
 
 /**
  * 채운 곳의 장부를 두는 시간(ms). 두 규칙이 함께 쓴다. 채운 누름의 진짜 click 이 이 안에 늦게 오면 버린다.
@@ -169,6 +170,8 @@ interface Held extends Spot {
 interface Press {
   /** 펜이나 다른 이벤트 소스에서 취소된 누름은 손가락 mousedown의 근거로 쓰지 않는다. */
   skipTouchMouseDown?: boolean;
+  /** 이미 click이 온 동안의 누름을 새 손뗌 묶음에 다시 넣지 않는다. */
+  receivedClick?: boolean;
   x0: number;
   y0: number;
   t0: number;
@@ -186,6 +189,8 @@ interface Press {
 /** 손뗌. ok 가 false 면 빠진 누름으로 세지 않는 손뗌(끌기, 취소, 길게 누름, 두 손가락, 누르기 시작을 못 본 것)이다. */
 interface Lift extends Spot {
   t: number;
+  /** 같은 요소에서 손가락을 뗐고 누르는 중에 click이 오지 않았을 때의 시작 시각. */
+  heldStart?: number;
   ok: boolean;
   control: Element | null;
   /** 누르는 동안 dblclick 이 온 누름의 손뗌이면 그 dblclick(pointer 와 touch 의 손뗌이 같은 것을 가리킨다). */
@@ -486,6 +491,24 @@ function onPointerMove(e: PointerEvent): void {
   if (press && !press.moved && farFrom(press, e.clientX, e.clientY)) press.moved = true;
 }
 
+/** 실제로 뗀 요소에 기록한다. 누르는 중 자기 click을 이미 받은 손뗌은 어느 규칙이나 장부에서도 다시 쓰지 않는다. */
+function recordLift(source: LiftSource, lift: Lift, press: Press | undefined, target: EventTarget | null): void {
+  const endControl = target instanceof Element ? controlOf(target) : null;
+  if (endControl !== lift.control) {
+    lift.ok = false;
+    lift.control = endControl;
+  }
+  if (press?.receivedClick) {
+    lift.ok = false;
+    usedLifts.add(lift);
+  } else {
+    if (lift.ok && !lift.pointerOnly) lift.heldStart = press?.t0;
+    countOwedLift(source, lift);
+  }
+  remember(lifts[source], lift);
+  armHeld(lift);
+}
+
 function onPointerUp(e: PointerEvent): void {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   pointerSeen = true;
@@ -502,9 +525,7 @@ function onPointerUp(e: PointerEvent): void {
     held: press?.held ?? null,
   };
   if (PREVENT_TOUCH_BUTTON_MOUSEDOWN && e.pointerType === 'touch' && e.isPrimary) rememberTouchButton(e.target, press, now);
-  remember(lifts.pointer, lift);
-  countOwedLift('pointer', lift);
-  armHeld(lift);
+  recordLift('pointer', lift, press, e.target);
 }
 
 /** 펜과 취소된 누름에서 pointer와 touch가 엇갈려도 남은 손뗌이 mousedown 단서를 다시 만들지 않게 한다. */
@@ -559,9 +580,7 @@ function onTouchEnd(e: TouchEvent): void {
       held: press?.held ?? null,
     };
     if (PREVENT_TOUCH_BUTTON_MOUSEDOWN && e.changedTouches.length === 1 && e.touches.length === 0) rememberTouchButton(t.target, press, now);
-    remember(lifts.touch, lift);
-    countOwedLift('touch', lift);
-    armHeld(lift);
+    recordLift('touch', lift, press, t.target);
   }
 }
 
@@ -684,102 +703,114 @@ function newerOkLifts(held: Held | null, spot: Spot): number {
   return counts.length === 0 ? 0 : Math.min(...counts);
 }
 
-/**
- * 기다리던 누름을 채워도 되는지 본다. 애매하면 null 이다(채우지 않는다).
- * - pointer 와 touch 가운데 받은 쪽마다, 마지막으로 받은 click 뒤의 첫 손뗌이 그 누름의 손뗌이어야 한다(그 사이에 다른 손뗌이 없음).
- * - 그 손뗌은 셀 수 있는 손뗌이고, 마지막으로 받은 click 과 같은 요소, 같은 자리(24px 안)이고, 그 click 에서 FILL_GAP_MS 안이다.
- * - dblclick 은 그 누름과 같은 요소에 왔고(표시할 때 봄), detail 은 마지막으로 받은 click 의 detail 보다 하나 크다.
- */
-function heldCandidate(held: Held): Lift | null {
+/** 각 이벤트 목록에서 표시된 손뗌까지 거꾸로 센다. 다른 손의 기록이나 이미 입력에 쓴 손뗌은 빌리지 않는다. */
+function heldGroup(list: Lift[], held: Held): Lift[] {
+  const end = list.findIndex(lift => lift.held === held);
+  if (end < 0) return [];
+  let start = end;
+  while (start > 0 && list[start]!.t - list[start - 1]!.t <= FILL_GAP_MS) start -= 1;
+  const group = list.slice(start, end + 1);
+  if (group.some(lift => !lift.ok || lift.heldStart === undefined || usedLifts.has(lift)
+    || lift.control !== held.control || !sameSpot(lift, held) || (lift.held !== null && lift.held !== held))) return [];
+
+  const received = held.detail - group.length;
+  if (received === 0) return group;
+  const first = group[0]!;
   const prev = lastReceived;
-  if (!prev || prev.control === null || held.detail !== prev.detail + 1 || held.control !== prev.control) return null;
-  const check = (list: Lift[]): Lift | null => {
-    const l = list[0];
-    if (!l || l.held !== held || !l.ok || l.control !== prev.control) return null;
-    if (!sameSpot(l, prev) || !sameSpot(l, held)) return null;
-    if (l.t < prev.at || l.t - prev.at > FILL_GAP_MS) return null;
-    return l;
-  };
-  const picked: (Lift | null)[] = [];
-  if (pointerSeen) picked.push(check(lifts.pointer));
-  if (touchSeen) picked.push(check(lifts.touch));
-  if (picked.length === 0 || picked.some((l) => l === null)) return null;
-  return picked[0]!;
+  // 앞 click과 다음 누름 사이에 손이 닿지 않은 시간은 0.4초까지다. 손을 뗄 때까지는 누르고 있던 시간도 포함한다.
+  if (received < 0 || start !== 0 || !prev || prev.detail !== received || prev.control !== held.control
+    || !sameSpot(first, prev) || first.heldStart! - prev.at > FILL_GAP_MS || first.t - prev.at > HELD_GAP_MS) return [];
+  return group;
 }
 
-/** 기다리던 누름의 click 이 오지 않았다(시간이 다 됨, 다른 누름의 click 이 먼저 옴). 채울 수 있으면 하나 채운다. */
+/** 두 종류의 이벤트가 모두 왔으면 같은 수의 같은 자리 손뗌을 확인한 경우만 쓴다. */
+function heldCandidates(held: Held): typeof lifts | null {
+  const pointer = pointerSeen ? heldGroup(lifts.pointer, held) : [];
+  const touch = touchSeen ? heldGroup(lifts.touch, held) : [];
+  if ((pointerSeen && !pointer.length) || (touchSeen && !touch.length) || (!pointerSeen && !touchSeen)) return null;
+  if (pointerSeen && touchSeen && (pointer.length !== touch.length || pointer.some((l, i) => !sameSpot(l, touch[i]!)))) return null;
+  return { pointer, touch };
+}
+
+/** 기다리던 누름의 click이 오지 않았을 때 같은 요소에서 빠진 누름을 순서대로 마무리한다. */
 function settleHeld(why: string): void {
   const pending = pendingHeld;
   if (!pending) return;
   pendingHeld = null;
   window.clearTimeout(pending.timer);
-  const lift = heldCandidate(pending.held);
-  if (!lift) {
+  const group = heldCandidates(pending.held);
+  if (!group) {
     trace('held-skip', { why, reason: 'candidate' });
     return;
   }
-  fillHeld(lift, pending.held, why);
+  fillHeld(group, pending.held, why);
 }
 
-/** 각 목록에서 그 누름의 손뗌까지 지운다(그 누름의 click 을 받은 것으로 친다). 뒤 누름의 손뗌은 남긴다. */
+/** 그 누름의 손뗌까지 지운다. 기다리는 동안 들어온 뒤쪽 손뗌은 다음 click에 남긴다. */
 function consumeThrough(held: Held): void {
-  for (const key of ['pointer', 'touch'] as const) {
-    const i = lifts[key].findIndex((l) => l.held === held);
-    if (i >= 0) lifts[key] = lifts[key].slice(i + 1);
+  for (const source of sources) {
+    const i = lifts[source].findIndex(lift => lift.held === held);
+    if (i >= 0) lifts[source] = lifts[source].slice(i + 1);
   }
 }
 
-/** 누르는 동안 dblclick 이 온 누름의 click 을 하나 만들어 보낸다. 보호는 진짜 click 과 똑같이 그 손뗌 시각으로 거친다. */
-function fillHeld(lift: Lift, held: Held, why: string): void {
-  // 기다리는 동안 새로 걸린 막기가 있다(새 자료로 내용이 옮겨 감, 화면이 바뀜). 진짜 click 은 그 전에 왔을 것이라 지금 채우면
-  // 옮겨 간 내용에 들어간다. 애매하므로 채우지 않는다(별도 검토 regression-delayed-held-fill-clears-newer-guard).
-  if (guardLog.some((g) => g.since > lift.t)) {
-    trace('held-skip', { why, reason: 'guard-after-lift' });
-    return;
-  }
+function heldTarget(lift: Lift, held: Held): Element | null {
   const control = held.control;
   const now = usableOf(control, lift.x, lift.y);
-  let to: Element | null = null;
   if (now.connected && now.enabled && now.onTop) {
-    if (held.target.isConnected && control.contains(held.target)) to = held.target;
-    else if (now.hit !== null && control.contains(now.hit)) to = now.hit;
-  } else if (coveredBy(guardAt(lift.t), lift.x, lift.y, lift.t)) {
-    // 앞 click 으로 그 요소를 누를 수 없게 됐지만 그 자리를 막고 있었다. 진짜 click 이 왔어도 막기가 버렸을 것이라
-    // 그 자리의 지금 요소로 보내 막기가 버리고 세게 한다(손뗌 수 규칙과 같다).
-    to = now.hit;
+    if (held.target.isConnected && control.contains(held.target)) return held.target;
+    return now.hit && control.contains(now.hit) ? now.hit : null;
   }
-  if (!to) {
-    trace('held-skip', { why, reason: 'unusable' });
-    return;
+  // 앞 click으로 요소가 사라졌으면 그 손뗌 시각의 보호가 버릴 누름만 보낸다.
+  const guard = guardAt(lift.t);
+  if (!guard || !coveredBy(guard, lift.x, lift.y, lift.t) || (!guard.strict && now.hit?.closest('[data-tap-safe]'))) return null;
+  return now.hit;
+}
+
+function fillHeld(group: typeof lifts, held: Held, why: string): void {
+  const sequence = group.pointer.length ? group.pointer : group.touch;
+  const firstDetail = held.detail - sequence.length + 1;
+  let sent = 0;
+  for (const lift of sequence) {
+    // 손을 뗀 뒤 새로 나타난 내용을 누르지 않는다. 한 번 보낼 때마다 달라진 화면과 보호를 다시 본다.
+    if (guardLog.some(g => g.since > lift.t)) {
+      trace('held-skip', { why, reason: 'guard-after-lift' });
+      break;
+    }
+    const dest = heldTarget(lift, held);
+    if (!dest) {
+      trace('held-skip', { why, reason: 'unusable' });
+      break;
+    }
+    const detail = firstDetail + sent;
+    const ev = new MouseEvent('click', {
+      bubbles: true, cancelable: true, composed: true, view: window,
+      detail, clientX: lift.x, clientY: lift.y, button: 0,
+    });
+    // 같은 버튼에 오래된 손뗌이 남아 있어도 지금 채우는 바로 그 손뗌만 사용한다.
+    for (const source of sources) {
+      const used = group[source][sent];
+      if (used) spend(source, used);
+    }
+    sent += 1;
+    lastReceived = { x: lift.x, y: lift.y, at: lift.t, detail, control: held.control };
+    trace('held-fill', { why, detail, x: Math.round(lift.x), y: Math.round(lift.y) });
+    for (const listener of fillListeners) listener('held');
+    filling = true;
+    fillClock = lift.t;
+    try {
+      flushRunner(() => dest.dispatchEvent(ev));
+    } finally {
+      filling = false;
+      fillClock = null;
+    }
   }
-  const dest = to;
-  const ev = new MouseEvent('click', {
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-    view: window,
-    detail: held.detail,
-    clientX: lift.x,
-    clientY: lift.y,
-    button: 0,
-  });
-  // 장부에 넣을 그곳의 손뗌 수(채운 누름과 기다리는 동안 뗀 누름)를 손뗌 목록에서 지우기 전에 센다.
+  if (sent === 0) return;
+  // 묶음 밖에서 먼저 뗀 누름과 기다리는 동안 온 뒤쪽 누름에도 진짜 click이 늦게 올 수 있다.
+  // 목록을 비우기 전 보관한다. 보낸 손뗌만 위에서 사용했으므로 장부에는 아직 쓰지 않은 것만 남는다.
   const recent = { ...lifts };
   consumeThrough(held);
-  lastReceived = { x: lift.x, y: lift.y, at: lift.t, detail: held.detail, control };
-  openLedger(lift, control, recent, 1, 1, 'held');
-  trace('held-fill', { why, detail: held.detail, x: Math.round(lift.x), y: Math.round(lift.y) });
-  for (const l of fillListeners) l('held');
-  filling = true;
-  fillClock = lift.t;
-  try {
-    flushRunner(() => {
-      dest.dispatchEvent(ev);
-    });
-  } finally {
-    filling = false;
-    fillClock = null;
-  }
+  openLedger(sequence[sent - 1]!, held.control, recent, 0, sent, 'held');
 }
 
 /**
@@ -803,7 +834,7 @@ function settleHeldBefore(e: MouseEvent): void {
  * 이 click 앞에 빠진 누름의 손뗌 시각들(오래된 것부터). detail 이 d(2 이상)일 때만 본다. 애매하면 빈 목록이다(채우지 않는다).
  * - 가장 늦은 손뗌이 이 click 자신의 것이어야 한다: 셀 수 있는 손뗌이고, 이 click 의 자리(24px 안)이고, FILL_GAP_MS 안이다.
  * - 거기서 거꾸로, 앞 손뗌과의 사이가 FILL_GAP_MS 안인 손뗌을 한 묶음으로 센다. 사이가 그보다 길면 묶음은 거기서 끝난다
- *   (아이폰도 0.4초 간격이면 click 이 두 번 다 오므로, 그보다 오래된 손뗌은 빠진 누름일 수 없다).
+ *   (더 떨어진 손뗌은 이 묶음에 넣지 않는다).
  * - 묶음 안에 셀 수 없는 손뗌(끌기, 취소, 길게 누름, 두 손가락, 스크롤 중의 누름, 누르기 시작을 못 본 것)이나
  *   다른 자리, 다른 요소의 손뗌이 있으면 채우지 않는다.
  * - pointer 와 touch 를 둘 다 받는 브라우저에서는 둘 가운데 적게 센 쪽을 쓴다. 많아도 d-1 개다.
@@ -926,11 +957,29 @@ function fillMissing(e: MouseEvent, target: Element, control: Element, times: nu
   return sent;
 }
 
+/** 손뗌보다 이른 진짜 click은 같은 누름에 한 번만 배정한다. 앞서 뗀 누름의 늦은 click은 현재 누름을 사용하지 않는다. */
+function markReceivedDuringPress(e: MouseEvent, paid: boolean): void {
+  const control = e.target instanceof Element ? controlOf(e.target) : null;
+  for (const source of sources) {
+    const presses = source === 'pointer' ? pointerPresses : touchPresses;
+    if (!presses.size) continue;
+    const released = lifts[source].some(lift => lift.control === control && !lift.cancel && !usedLifts.has(lift));
+    for (const press of presses.values()) {
+      press.held = null;
+      if (e.detail === 0 || (!paid && !released && press.control === control)) {
+        press.receivedClick = true;
+      }
+    }
+  }
+}
+
 function onClick(e: MouseEvent): void {
   // 키보드나 스크립트로 낸 click(detail 0)은 누른 자리가 없으므로 채우거나 막지 않는다. 다만 받은 click 이므로 손뗌은 다시 센다
   // (VoiceOver 의 누르기는 흉내 touch 이벤트 뒤에 detail 0 click 을 보낸다. 그 손뗌이 남아 다음 묶음에 섞이지 않게 한다).
   if (e.detail === 0) {
     if (!filling && !redispatching) {
+      lastReceived = null;
+      markReceivedDuringPress(e, false);
       lifts.pointer = [];
       lifts.touch = [];
     }
@@ -946,8 +995,7 @@ function onClick(e: MouseEvent): void {
     paid = counted === 'paid';
     // 이 click 이 누르는 동안 온 dblclick 규칙의 "앞 click"이 된다. 눌려 있는 누름의 dblclick 표시는 이 click 앞의 것이라 지운다.
     lastReceived = { x: e.clientX, y: e.clientY, at: performance.now(), detail: e.detail, control: e.target instanceof Element ? controlOf(e.target) : null };
-    for (const p of pointerPresses.values()) p.held = null;
-    for (const p of touchPresses.values()) p.held = null;
+    markReceivedDuringPress(e, paid);
   }
   // 빠진 누름 채우기. 만들어 보낸 click 은 이 함수를 다시 지나며(filling) 아래의 보호를 그대로 거친다.
   let lost = false;

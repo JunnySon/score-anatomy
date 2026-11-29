@@ -1,0 +1,209 @@
+{
+ "note": "작업 지시서 7의 3-1 비교 측정. 회차 원본은 <버전>/<기기>-ios<iOS>/<경우>-<회차>.json 이에요. 시각은 한국 시각이에요. 회차 순서는 ordinal 1~30 mark419, 31~60 key678-67, 61~90 mark290 이에요. testBuild 의 Derived-0.3.x 는 커밋 2bcfe42, Derived-0.3.x-startup 은 6eee05f 의 시험 코드로 만든 빌드예요(바뀐 곳은 측정 누름 전의 앱 준비뿐). 같은 시각에 두 기기를 함께 잰 구간은 docs/ios_확대_진단.md 의 해당 절에 있어요.",
+ "bundles": {
+  "0.3.3": {
+   "bundleTreeCommit": "814d8067df7c3d512a0bff744b43dd41582c9a0f",
+   "webSource": "b8e1deea24e616b8d4a92a2490dfb731710fbfca",
+   "debugSha256": "746a7874e3605c9cf921fba803a7c93416f3ab62e7a1ce9c91c9981d431c3471",
+   "releaseSha256": "42e353de3e2ebd9da4382f97c2c364e75ac1e078a3859b3a1fae5e8efd40671b"
+  },
+  "0.3.4": {
+   "bundleTreeCommit": "77626e4a6e0b05c47d894d4c325443ed7b9c10b1",
+   "webSource": "96de3106ab028afaed50c2034d1510ef76086aaa",
+   "debugSha256": "4cdc68a306dc7b84432cbd760b80ef1edd64b94c6b2bcf8f3647a235176a193f",
+   "releaseSha256": "166f71a96f220cff9894c11e850bba5a03a383ce3a5b35a8824e494b6aefe21b"
+  }
+ },
+ "runs": [
+  {
+   "campaign": "preflight-xcode-64",
+   "attempt": "attempt-20261129T133137866610Z-3c407d",
+   "device": "iphone16",
+   "os": "18.4",
+   "version": "0.3.3",
+   "testBuild": "Derived-0.3.3",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": null,
+   "xcodeEndKST": null,
+   "xcodeExit": null,
+   "measured": 0,
+   "firstMeasured": null,
+   "lastMeasured": null,
+   "by": "GPT"
+  },
+  {
+   "campaign": "preflight-xcode-64",
+   "attempt": "attempt-20261129T132923787522Z-aeb81a",
+   "device": "iphone16",
+   "os": "18.4",
+   "version": "0.3.4",
+   "testBuild": "Derived-0.3.4",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": "2026-11-29 22:31:30",
+   "xcodeEndKST": "2026-11-29 22:31:33",
+   "xcodeExit": 64,
+   "measured": 0,
+   "firstMeasured": null,
+   "lastMeasured": null,
+   "by": "GPT"
+  },
+  {
+   "campaign": "preflight-xcode-64",
+   "attempt": "attempt-20261129T132923787225Z-5eac77",
+   "device": "iphone17",
+   "os": "26.4.1",
+   "version": "0.3.3",
+   "testBuild": "Derived-0.3.3",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": "2026-11-29 22:31:30",
+   "xcodeEndKST": "2026-11-29 22:31:33",
+   "xcodeExit": 64,
+   "measured": 0,
+   "firstMeasured": null,
+   "lastMeasured": null,
+   "by": "GPT"
+  },
+  {
+   "campaign": "preflight-xcode-64",
+   "attempt": "attempt-20261129T133137866501Z-6f7828",
+   "device": "iphone17",
+   "os": "26.4.1",
+   "version": "0.3.4",
+   "testBuild": "Derived-0.3.4",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": null,
+   "xcodeEndKST": null,
+   "xcodeExit": null,
+   "measured": 0,
+   "firstMeasured": null,
+   "lastMeasured": null,
+   "by": "GPT"
+  },
+  {
+   "campaign": "baselines",
+   "attempt": "attempt-20261129T133341424619Z-e4a3dc",
+   "device": "iphone16",
+   "os": "18.4",
+   "version": "0.3.4",
+   "testBuild": "Derived-0.3.4",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": "2026-11-29 22:36:26",
+   "xcodeEndKST": "2026-11-29 22:39:08",
+   "xcodeExit": 65,
+   "measured": 4,
+   "firstMeasured": "mark419-01",
+   "lastMeasured": "mark419-04",
+   "by": "GPT"
+  },
+  {
+   "campaign": "baselines",
+   "attempt": "attempt-20261129T133341424182Z-2828ef",
+   "device": "iphone17",
+   "os": "26.4.1",
+   "version": "0.3.3",
+   "testBuild": "Derived-0.3.3",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": "2026-11-29 22:36:26",
+   "xcodeEndKST": "2026-11-29 22:57:03",
+   "xcodeExit": 0,
+   "measured": 90,
+   "firstMeasured": "mark419-01",
+   "lastMeasured": "mark290-30",
+   "by": "GPT"
+  },
+  {
+   "campaign": "recover16-034",
+   "attempt": "attempt-20261129T134405616422Z-dfe5d1",
+   "device": "iphone16",
+   "os": "18.4",
+   "version": "0.3.4",
+   "testBuild": "Derived-0.3.4-startup",
+   "plannedOrdinals": [
+    5,
+    90
+   ],
+   "xcodeStartKST": "2026-11-29 22:44:33",
+   "xcodeEndKST": "2026-11-29 23:01:06",
+   "xcodeExit": 0,
+   "measured": 86,
+   "firstMeasured": "mark419-05",
+   "lastMeasured": "mark290-30",
+   "by": "GPT"
+  },
+  {
+   "campaign": "continue-iphone17-0.3.4-1",
+   "attempt": "attempt-20261129T135705555799Z-88f9b4",
+   "device": "iphone17",
+   "os": "26.4.1",
+   "version": "0.3.4",
+   "testBuild": "Derived-0.3.4-startup",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": "2026-11-29 22:58:51",
+   "xcodeEndKST": "2026-11-29 23:17:45",
+   "xcodeExit": 0,
+   "measured": 90,
+   "firstMeasured": "mark419-01",
+   "lastMeasured": "mark290-30",
+   "by": "GPT"
+  },
+  {
+   "campaign": "continue-iphone16-0.3.3-1",
+   "attempt": "attempt-20261129T140108126194Z-d4267f",
+   "device": "iphone16",
+   "os": "18.4",
+   "version": "0.3.3",
+   "testBuild": "Derived-0.3.3-startup",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": "2026-11-29 23:01:47",
+   "xcodeEndKST": "2026-11-29 23:05:38",
+   "xcodeExit": 65,
+   "measured": 0,
+   "firstMeasured": null,
+   "lastMeasured": null,
+   "by": "GPT"
+  },
+  {
+   "campaign": "continue-iphone16-0.3.3-2",
+   "attempt": "attempt-20261129T152744441544Z-322341",
+   "device": "iphone16",
+   "os": "18.4",
+   "version": "0.3.3",
+   "testBuild": "Derived-0.3.3-startup",
+   "plannedOrdinals": [
+    1,
+    90
+   ],
+   "xcodeStartKST": "2026-11-30 00:28:07",
+   "xcodeEndKST": "2026-11-30 00:44:18",
+   "xcodeExit": 0,
+   "measured": 90,
+   "firstMeasured": "mark419-01",
+   "lastMeasured": "mark290-30",
+   "by": "Claude"
+  }
+ ]
+}

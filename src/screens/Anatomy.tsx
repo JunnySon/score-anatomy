@@ -99,6 +99,10 @@ export function Anatomy({ h, grade }: { h: SessionHandle; grade: Grade }) {
       <div className="inline">
         <p className="sub">{exam.title}</p>
         {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
+        {/* 만점은 받은 점수보다 먼저 읽히게 시험 이름 줄에 둔다(작업 지시서 8 고침 3의 1-3). 받은 점수 글자("78점")는 쪼개지 않는다. */}
+        <span className="sub" data-testid="full-mark">
+          {S.anatomy.fullMark(an.total)}
+        </span>
       </div>
       <p className="hero fig mt2" data-testid="actual">
         {S.common.points(an.actual)}
@@ -108,7 +112,7 @@ export function Anatomy({ h, grade }: { h: SessionHandle; grade: Grade }) {
       <div className="mt4">
         <ScoreBar an={an} />
         {/* 막대의 네 조각을 같은 무늬와 색으로 늘 모두 적는다(0점인 조각도 줄을 남긴다). 점수는 적지 않는다.
-            막대의 설명 라벨이 네 조각과 점수를 모두 읽어 주므로 화면 낭독기에서는 뺀다. */}
+            막대의 설명 라벨이 값이 있는 조각의 이름과 점수를 읽어 주고 아래 표시 행과 문장이 나머지를 전하므로, 화면 낭독기에서는 뺀다. */}
         <ul className="seg-legend" aria-hidden="true" data-testid="seg-legend">
           {(
             [

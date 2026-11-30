@@ -62,7 +62,7 @@ function Cell({
     <button
       type="button"
       ref={buttonRef}
-      className={`cell${text ? '' : ' cell--empty'}${flash ? ` cell--flash-${flash}` : ''}`}
+      className={`cell${flash ? ` cell--flash-${flash}` : ''}`}
       data-cell={item.no}
       aria-current={current ? 'true' : undefined}
       aria-label={text ? S.input.cellFilled(item.no, text) : S.input.cellEmpty(item.no)}
@@ -164,8 +164,10 @@ function InputKeypad({ h }: { h: SessionHandle }) {
     if (!out.accepted) return;
     if (out.store) putAnswer(h, out.store.no, out.store.value, 'input');
     // 답이 들어간 칸을 한 번 되비친다(보이는 것만 바뀐다. 입력 규칙과 저장은 그대로다).
+    // 답을 넣지 않은 다른 누름이 오면 되비침을 바로 끝낸다. 그 칸이 다른 5칸 줄로 옮겨 가 새로 그려질 때 되비침이 다시 돌지 않게 한다.
     const stored = out.store && out.store.value !== undefined ? out.store.no : null;
     if (stored !== null && !out.toReview) setFlash((f) => ({ no: stored, seq: (f?.seq ?? 0) + 1 }));
+    else setFlash(null);
     if (out.toReview) {
       // 답을 넣어 저절로 입력 확인으로 넘어간다. 답을 넣던 박자로 더 누른 것이
       // 새 화면의 버튼에 닿지 않게, 이때만 화면 전체를 잠깐 막는다.

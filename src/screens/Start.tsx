@@ -81,7 +81,8 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
       </div>
       <p className="mt2">{S.start.lead}</p>
       {/* 쓰는 법의 네 걸음 요약(작업 지시서 8 고침 3의 1-5). 누르는 곳이 아니라 차례를 보여 주는 그림과 이름이다. */}
-      <ol className="steps4 mt6" aria-label={S.guide.stepsLabel} data-testid="start-steps">
+      {/* 목록 표시(점이나 번호)가 없는 목록을 WebKit 은 목록으로 알리지 않아서 role="list" 를 적는다. */}
+      <ol className="steps4 mt6" role="list" aria-label={S.guide.stepsLabel} data-testid="start-steps">
         {S.guide.steps.map((name, i) => {
           const Glyph = STEP_GLYPHS[i]!;
           return (

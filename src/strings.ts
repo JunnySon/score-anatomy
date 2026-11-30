@@ -105,6 +105,12 @@ export const S = {
     resume: '이어서 보기',
   },
 
+  // 쓰는 법의 네 걸음(작업 지시서 8 고침 3의 1-5). 시작 화면의 요약과 쓰는 법 바텀시트가 같은 이름을 쓴다.
+  guide: {
+    stepsLabel: '쓰는 순서',
+    steps: ['답 넣기', '표시하기', '점수 해부 보기', '계단 보기'],
+  },
+
   exams: {
     title: '어떤 시험을 넣을까요?',
     /** 시험 시행일. 날짜 문자열을 연, 월, 일로 잘라 쓴다(src/logic/dates.ts). */
@@ -246,6 +252,8 @@ export const S = {
       const note = allCorrectGuess ? ' 모두 정답으로 처리된 문항은 찍음 표시가 있어도 찍음 표시 없이 맞힌 점수에 넣었어요.' : '';
       return `${total}점 막대. ${parts.join(', ')}.${note}`;
     },
+    // 막대 아래 범례(작업 지시서 8 고침 3의 1-3). 네 조각을 늘 모두 적고 점수는 적지 않는다(점수는 막대 라벨과 표시 행이 전한다).
+    legend: { plain: '찍음 표시 없이 맞힘', guess: '추측 표시 정답', slip: '실수 표시 오답', other: '그 외 오답' },
     rowGuess: '추측했다고 표시한 정답',
     rowGuessSub: (actual: number) => `${actual}점 안에 들어 있어요`,
     rowGuessNone: '찍었다고 표시한 문항에서 나온 점수는 없어요.',

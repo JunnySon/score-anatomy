@@ -34,16 +34,26 @@ export function InputScreen({ h, mode }: { h: SessionHandle; mode: InputMode }) 
   return mode === 'rows' && Rows ? <Rows h={h} /> : <InputKeypad h={h} />;
 }
 
+/** 방금 답을 넣은 칸의 되비침(src/styles/app.css 의 .cell--flash-a, -b). 같은 칸이 이어서 되비쳐도 처음부터 다시 돌게 두 벌을 번갈아 쓴다. */
+interface Flash {
+  no: number;
+  seq: number;
+}
+
 function Cell({
   item,
   value,
   current,
+  flash,
+  onFlashEnd,
   onSelect,
   buttonRef,
 }: {
   item: ExamItem;
   value: AnswerValue | undefined;
   current: boolean;
+  flash?: 'a' | 'b';
+  onFlashEnd?: () => void;
   onSelect: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
@@ -52,11 +62,12 @@ function Cell({
     <button
       type="button"
       ref={buttonRef}
-      className="cell"
+      className={`cell${text ? '' : ' cell--empty'}${flash ? ` cell--flash-${flash}` : ''}`}
       data-cell={item.no}
       aria-current={current ? 'true' : undefined}
       aria-label={text ? S.input.cellFilled(item.no, text) : S.input.cellEmpty(item.no)}
       onClick={onSelect}
+      onAnimationEnd={flash ? onFlashEnd : undefined}
     >
       <span className="cell__no">{item.no}</span>
       <span className={`cell__val${value === 'skip' ? ' cell__val--small' : ''}`}>{text}</span>
@@ -115,6 +126,7 @@ function InputKeypad({ h }: { h: SessionHandle }) {
   const { exam, session } = h;
   const items = exam.items;
   const [state, setState] = useState<KeypadState>(() => initKeypad(items, session.answers));
+  const [flash, setFlash] = useState<Flash | null>(null);
   const currentRef = useRef<HTMLButtonElement | null>(null);
   // 잠긴 키를 누르면 화면 낭독기에 잠금 안내를 다시 전한다(알림 영역을 잠깐 비웠다가 다시 채운다).
   // 화면을 열 때의 안내(빈칸 없음 등)도 알림 영역을 빈 채로 먼저 그리고 다음 그림 차례에 채워 전한다
@@ -151,6 +163,9 @@ function InputKeypad({ h }: { h: SessionHandle }) {
     const out = reduceKeypad(state, items, session.answers, event);
     if (!out.accepted) return;
     if (out.store) putAnswer(h, out.store.no, out.store.value, 'input');
+    // 답이 들어간 칸을 한 번 되비친다(보이는 것만 바뀐다. 입력 규칙과 저장은 그대로다).
+    const stored = out.store && out.store.value !== undefined ? out.store.no : null;
+    if (stored !== null && !out.toReview) setFlash((f) => ({ no: stored, seq: (f?.seq ?? 0) + 1 }));
     if (out.toReview) {
       // 답을 넣어 저절로 입력 확인으로 넘어간다. 답을 넣던 박자로 더 누른 것이
       // 새 화면의 버튼에 닿지 않게, 이때만 화면 전체를 잠깐 막는다.
@@ -209,6 +224,8 @@ function InputKeypad({ h }: { h: SessionHandle }) {
   const entry = entryOf(state, items, session.answers);
   const shown = state.draft === null ? answerText(existing, S.common.skip) : entry.text !== '' ? entry.text : existing === 'skip' ? S.common.skip : '';
   const hasButtons = panel.fixNext !== null || panel.continueAt !== null;
+  const flashOf = (no: number): 'a' | 'b' | undefined => (flash && flash.no === no ? (flash.seq % 2 === 0 ? 'b' : 'a') : undefined);
+  const endFlash = () => setFlash(null);
 
   return (
     <Screen
@@ -278,7 +295,15 @@ function InputKeypad({ h }: { h: SessionHandle }) {
       <div className="groups">
         <div className="cells" role="group" aria-label={S.input.prevGroupLabel} aria-hidden={prevGroup.length === 0 ? 'true' : undefined}>
           {prevGroup.map((it) => (
-            <Cell key={it.no} item={it} value={session.answers[it.no]} current={false} onSelect={() => dispatch({ type: 'cell', index: items.indexOf(it) })} />
+            <Cell
+              key={it.no}
+              item={it}
+              value={session.answers[it.no]}
+              current={false}
+              flash={flashOf(it.no)}
+              onFlashEnd={endFlash}
+              onSelect={() => dispatch({ type: 'cell', index: items.indexOf(it) })}
+            />
           ))}
           <GhostCells count={GROUP_SIZE - prevGroup.length} />
         </div>
@@ -289,6 +314,8 @@ function InputKeypad({ h }: { h: SessionHandle }) {
               item={it}
               value={session.answers[it.no]}
               current={it.no === item.no}
+              flash={flashOf(it.no)}
+              onFlashEnd={endFlash}
               onSelect={() => dispatch({ type: 'cell', index: items.indexOf(it) })}
               buttonRef={it.no === item.no ? currentRef : undefined}
             />

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { BrandMark, STEP_GLYPHS } from '../components/glyphs';
 import { ScoreBar } from '../components/ScoreBar';
 import { Badge, Screen } from '../components/ui';
 import { findBundledExam, SAMPLE_EXAM_ID } from '../exams';
@@ -74,8 +75,25 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
         </>
       }
     >
-      <h1 className="title">{S.appName}</h1>
+      <div className="brand">
+        <BrandMark />
+        <h1 className="title brand__name">{S.appName}</h1>
+      </div>
       <p className="mt2">{S.start.lead}</p>
+      {/* 쓰는 법의 네 걸음 요약(작업 지시서 8 고침 3의 1-5). 누르는 곳이 아니라 차례를 보여 주는 그림과 이름이다. */}
+      <ol className="steps4 mt6" aria-label={S.guide.stepsLabel} data-testid="start-steps">
+        {S.guide.steps.map((name, i) => {
+          const Glyph = STEP_GLYPHS[i]!;
+          return (
+            <li key={name} className="steps4__item">
+              <span className="steps4__tile">
+                <Glyph />
+              </span>
+              <span className="steps4__label">{name}</span>
+            </li>
+          );
+        })}
+      </ol>
       {preview ? (
         <section className="card mt6" aria-labelledby="preview-title" data-testid="preview">
           <div className="inline">
@@ -84,7 +102,7 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
             </h2>
             <Badge>{S.common.sample}</Badge>
           </div>
-          <p className="num mt2">{S.common.points(preview.an.actual)}</p>
+          <p className="num fig mt2">{S.common.points(preview.an.actual)}</p>
           <p className="sub">{S.common.correctOf(preview.an.itemCount, preview.an.correctCount)}</p>
           <div className="mt3">
             <ScoreBar an={preview.an} mini />

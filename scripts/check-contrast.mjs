@@ -59,17 +59,52 @@ const PAIRS = [
   ['text', 'surface', '표시 칸 윤곽과 표면', 3],
   ['warn', 'bg', '미입력 칸 테두리와 배경', 3],
   ['warn', 'surface', '안내문 왼쪽 띠와 표면', 3],
+  // 작업 지시서 8(고침 3)의 1-1: 지금 칸과 되비치는 칸의 옅은 면, 점수 해부 네 조각의 색.
+  ['text', 'accent-soft', '지금 칸의 답 글자와 옅은 면', 4.5],
+  ['text-sub', 'accent-soft', '지금 칸의 번호(보조 글자)와 옅은 면', 4.5],
+  ['accent', 'accent-soft', '지금 칸 테두리와 옅은 면', 3],
+  ['seg-plain', 'bg', '막대의 채움 조각(찍음 표시 없이 맞힘)과 배경', 3],
+  ['seg-plain', 'surface', '막대의 채움 조각과 표면', 3],
+  ['seg-guess', 'bg', '막대의 빗금 조각(추측 정답)과 배경', 3],
+  ['seg-guess', 'surface', '막대의 빗금 조각과 표면', 3],
+  ['seg-slip', 'bg', '막대의 윤곽 조각(실수 오답)과 배경', 3],
+  ['seg-slip', 'surface', '막대의 윤곽 조각과 표면', 3],
+  ['seg-other', 'bg', '막대의 점선 조각(그 외 오답)과 배경', 3],
+  ['seg-other', 'surface', '막대의 점선 조각과 표면', 3],
 ];
 
 /**
- * 아래 고정 띠 위쪽의 옅은 그림자(--shade, 작업 지시서 3-1의 3-5). 반투명 색이라 그 밑의 글자와 바탕이 함께 섞인다.
+ * 아래 고정 띠 근처에서 내용 위에 겹치는 반투명 그림자 두 가지. 그 밑의 글자와 바탕이 함께 섞인다.
  * 그림자가 가장 짙은 줄(띠 바로 위)에서도 모든 조합이 기준을 지키는지 본다. 섞은 색은 화면과 같이 sRGB 값으로 섞는다.
+ * - 표시 화면의 아래 단서(--shade, 작업 지시서 3-1의 3-5): 띠 위쪽 12px 의 그러데이션이라 띠 바로 위 줄에서 --shade 그대로다.
+ * - 떠 있는 면의 그림자(--shadow-float, 작업 지시서 8 고침 3의 1-1): "0 -4px 12px 색"은 띠를 4px 올린 상자를 표준편차 6px
+ *   (흐림 반지름의 반)로 흐린 것이라, 띠 바로 위 줄이 가장 짙고 그 줄의 알파는 색의 알파 x 정규분포 누적값(4/6), 약 0.75배다.
+ * 표시 화면의 띠에는 떠 있는 면의 그림자를 두지 않아서(src/styles/app.css 의 .dock[data-more]) 두 그림자는 겹치지 않는다.
  */
 function readShade(block) {
   const m = /--shade:\s*rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)\s*;/.exec(block);
   return m ? { rgb: [Number(m[1]), Number(m[2]), Number(m[3])], a: Number(m[4]) } : null;
 }
-const shades = { '밝은 화면': readShade(css.slice(0, darkStart)), '어두운 화면': readShade(css.slice(darkStart)) };
+function readFloat(block) {
+  const m = /--shadow-float:\s*0\s+(-?[\d.]+)px\s+([\d.]+)px\s+rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)\s*;/.exec(block);
+  if (!m) return null;
+  const offset = Math.abs(Number(m[1]));
+  const sigma = Number(m[2]) / 2;
+  const peak = sigma > 0 ? normalCdf(offset / sigma) : 1;
+  return { rgb: [Number(m[3]), Number(m[4]), Number(m[5])], a: Number(m[6]) * peak };
+}
+/** 표준 정규분포의 누적값(오차함수 근사, 오차 1.5e-7 이하). */
+function normalCdf(z) {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return z >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
+}
+const blocks = { '밝은 화면': css.slice(0, darkStart), '어두운 화면': css.slice(darkStart) };
+const OVERLAYS = [
+  { token: '--shade', read: readShade, label: '표시 화면의 아래 단서 그림자가 가장 짙은 줄' },
+  { token: '--shadow-float', read: readFloat, label: '아래 띠 그림자가 가장 짙은 줄' },
+];
 function underShade(hex, shade) {
   const n = parseInt(hex.slice(1), 16);
   const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v, i) => Math.round(v * (1 - shade.a) + shade.rgb[i] * shade.a));
@@ -91,21 +126,23 @@ for (const [theme, vars] of Object.entries(themes)) {
     rows.push({ theme, use, fg: vars[fg], bg: vars[bg], ratio, min, pass });
   }
 }
-for (const [theme, vars] of Object.entries(themes)) {
-  const shade = shades[theme];
-  if (!shade) {
-    console.error(`${theme}: --shade 색이 없어요.`);
-    ok = false;
-    continue;
-  }
-  for (const [fg, bg, use, min] of PAIRS) {
-    if (!vars[fg] || !vars[bg]) continue;
-    const f = underShade(vars[fg], shade);
-    const b = underShade(vars[bg], shade);
-    const ratio = Math.floor(contrast(f, b) * 100) / 100;
-    const pass = ratio >= min;
-    if (!pass) ok = false;
-    rows.push({ theme, use: `${use}(아래 단서 그림자가 가장 짙은 줄)`, fg: f, bg: b, ratio, min, pass });
+for (const overlay of OVERLAYS) {
+  for (const [theme, vars] of Object.entries(themes)) {
+    const shade = overlay.read(blocks[theme]);
+    if (!shade) {
+      console.error(`${theme}: ${overlay.token} 값을 읽지 못했어요.`);
+      ok = false;
+      continue;
+    }
+    for (const [fg, bg, use, min] of PAIRS) {
+      if (!vars[fg] || !vars[bg]) continue;
+      const f = underShade(vars[fg], shade);
+      const b = underShade(vars[bg], shade);
+      const ratio = Math.floor(contrast(f, b) * 100) / 100;
+      const pass = ratio >= min;
+      if (!pass) ok = false;
+      rows.push({ theme, use: `${use}(${overlay.label}, 알파 ${shade.a.toFixed(3)})`, fg: f, bg: b, ratio, min, pass });
+    }
   }
 }
 

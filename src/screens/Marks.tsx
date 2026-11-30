@@ -124,6 +124,17 @@ export function Marks({ h }: { h: SessionHandle }) {
           );
         })}
       </div>
+      {/* 범례를 칸과 같은 모양으로 둔다(작업 지시서 8 고침 3의 1-3). 아래 범례 문장이 같은 뜻을 전하므로 화면 낭독기에서는 뺀다. */}
+      <div className="mark-legend mt3" aria-hidden="true" data-testid="mark-legend">
+        <span className="mark-legend__item">
+          <span className="mark-chip mark-chip--doubt" />
+          <span className="sub">{S.marks.doubt}</span>
+        </span>
+        <span className="mark-legend__item">
+          <span className="mark-chip mark-chip--guess" />
+          <span className="sub">{S.marks.guess}</span>
+        </span>
+      </div>
       <p className="sub mt2">{S.marks.legend}</p>
 
       {shortItems.length > 0 ? (

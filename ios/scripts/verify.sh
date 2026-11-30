@@ -307,14 +307,16 @@ with pathlib.Path(sys.argv[2]).open("ab") as f:
     f.write(keys["테스트 전용 비밀 키 씨앗(score-anatomy/test-only-other-key/v1)"].hex().encode("ascii"))
 PYKEY
 }
-# 19. 배포용 앱 검사의 판정 규칙 단위 테스트(Xcode 없이): 열지 못한 폴더와 파일, 목록 밖 폴더, 시험용 빌드에만 생기는 것.
+# 19. 배포용 앱 검사의 판정 규칙 단위 테스트(빌드 없이): 열지 못한 폴더와 파일, 목록 밖 폴더, 링크, 시험용 빌드에만 생기는 것.
+# 빌드 단계와 같은 python3(Xcode 의 것, 빌드 단계의 PATH 에서 먼저 잡힌다)로 돌린다.
 log "19. 배포용 앱 검사의 단위 테스트"
-if python3 -B "$IOS_DIR/scripts/exam_key_test.py" > "$OUT/exam-key-test.log" 2>&1; then
+unit_py=$(xcrun python3 -c 'import platform; print(platform.python_version())' 2>/dev/null || echo "?")
+if xcrun python3 -B "$IOS_DIR/scripts/exam_key_test.py" > "$OUT/exam-key-test.log" 2>&1; then
   unit_ran=$(sed -n 's/^Ran \([0-9]*\) tests* in .*/\1/p' "$OUT/exam-key-test.log" | head -1)
   unit_skip=$(sed -n 's/^OK (skipped=\([0-9]*\)).*/\1/p' "$OUT/exam-key-test.log" | head -1)
-  meta keyScanUnit "통과(${unit_ran:-?}개, 건너뜀 ${unit_skip:-0}개)"
+  meta keyScanUnit "통과(${unit_ran:-?}개, 건너뜀 ${unit_skip:-0}개, Python $unit_py)"
 else
-  meta keyScanUnit "실패(로그 exam-key-test.log)"
+  meta keyScanUnit "실패(로그 exam-key-test.log, Python $unit_py)"
 fi
 if [ "$(xcodegen --version 2>/dev/null)" = "Version: 2.47.0" ]; then
   log "19. 테스트 키나 검사 목록 밖의 것을 넣은 Release 빌드 여섯 가지(실패해야 함)"

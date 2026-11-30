@@ -10,10 +10,10 @@ Xcode 의 빌드 단계(project.yml 의 postBuildScripts)가 부른다. 빌드 �
             Release 에서 테스트 전용 키면 빌드를 실패시킨다. 공개 키의 자리는 이 한 곳뿐이다(바꾸는 설정이 없다).
   scan      Release 빌드에서만: 앱(.app) 안의 파일을 모두 훑어 테스트 전용 키가 들어 있으면 빌드를 실패시킨다.
             앱 안에 입력으로 적지 않은 파일이나 폴더가 있으면(읽을 수 없어 검사하지 못하니) 그것도 실패다.
-            열지 못한 폴더와 읽지 못한 파일도 실패다(조용히 넘어가지 않는다). 서명만 건너뛴다.
+            열지 못한 폴더, 읽지 못한 파일, 링크도 실패다(조용히 넘어가지 않는다). 서명만 건너뛴다.
             시험용 빌드에만 생기는 것(TEST_BUILD_ONLY)은 빌드 설정 SA_KEY_SCAN_TEST_BUILD=YES 인 빌드
             (verify.sh 의 Release 시험용 빌드)에서만 안을 읽지 않고 건너뛰고, 다른 Release 빌드에서는 실패다.
-  selftest <폴더>  scan 과 같은 찾기를 폴더 안의 모든 파일에 한다. 찾거나 읽지 못한 것이 있으면 종료 코드 1
+  selftest <폴더>  scan 과 같은 찾기를 폴더 안의 모든 파일에 한다. 찾거나 읽지 못한 것(링크 포함)이 있으면 종료 코드 1
             (verify.sh 가 검사 자체를 확인할 때 쓴다).
   keys      찾는 테스트 전용 키의 지문을 적는다.
 
@@ -209,9 +209,14 @@ def scan_app(app, declared, test_build, pats):
                                     "(시험용 빌드면 SA_KEY_SCAN_TEST_BUILD=YES 로 빌드해요).")
                 continue
             try:
+                is_link = entry.is_symlink()
                 is_folder = entry.is_dir(follow_symlinks=False)
             except OSError as e:
                 problems.append(f"{rel}: 파일인지 폴더인지 알 수 없어 검사하지 못했어요({e.strerror}).")
+                continue
+            if is_link:
+                # 링크는 따라가지 않는다. 따라가면 링크가 가리키는 곳을 샌드박스가 막는지(저장소 자리에 따라 다르다)에 따라 판정이 갈린다.
+                problems.append(f"{rel}: 링크라서 따라가 검사하지 않았어요(앱 안에는 링크가 없어야 해요).")
                 continue
             if is_folder:
                 if same_path(path) in folders:
@@ -272,9 +277,15 @@ def cmd_selftest(folder):
         # os.walk 는 기본값에서 열지 못한 폴더를 조용히 건너뛴다. 여기서 받아 실패로 적는다.
         unread.append(f"{os.path.relpath(e.filename or folder, folder)}/: 폴더를 열지 못했어요({e.strerror})")
 
-    for base, _, files in os.walk(folder, onerror=folder_error):
+    for base, dirs, files in os.walk(folder, onerror=folder_error):
+        # os.walk 는 폴더 링크를 들어가지 않고 그냥 넘긴다. 링크는 파일이든 폴더든 따라가지 않고 실패로 적는다(scan 과 같다).
+        for name in dirs + files:
+            if os.path.islink(os.path.join(base, name)):
+                unread.append(f"{os.path.relpath(os.path.join(base, name), folder)}: 링크라서 따라가지 않았어요")
         for name in files:
             path = os.path.join(base, name)
+            if os.path.islink(path):
+                continue
             count += 1
             try:
                 found = search(path, pats)

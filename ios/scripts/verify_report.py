@@ -895,15 +895,21 @@ def cmd_render(out_dir, doc_path):
     negatives = {"keytestSecond": "둘째 테스트 공개 키(바이트)와 씨앗(16진수)", "keytestEmbedded": "앱 안 파일에 테스트 공개 키", "keytestUnknownFile": "검사 목록 밖의 파일", "keytestInstall": "exam-data/public-key.txt 가 테스트 키",
                  "keytestUnlistedFolder": "검사 목록 밖의 폴더", "keytestTestBuildFlag": "시험용 빌드라는 알림 없는 시험용 빌드"}
     neg_ok = all(env.get(k) == "빌드 실패(기대대로)" for k in negatives)
-    unit_ok = str(env.get("keyScanUnit", "")).startswith("통과")
+    # 검사 규칙 단위 테스트는 24개 이상이 건너뜀 없이 통과해야 한다(root 로 돌면 막힌 폴더를 흉내 내지 못해 몇 개를 건너뛴다).
+    key_unit = re.match(r"통과\((\d+)개, 건너뜀 (\d+)개", str(env.get("keyScanUnit", "")))
+    key_unit_ok = bool(key_unit) and int(key_unit.group(1)) >= 24 and int(key_unit.group(2)) == 0
+    # Release 시험용 빌드의 검사가 시험용 빌드에만 생기는 것을 이름으로 건너뛰고 통과했는지. 제스처 중단으로 그 빌드를 하지 않았으면 보지 않는다.
+    key_test_line = str(env.get("releaseTestKeyScan", ""))
+    key_test_skipped = re.search(r"시험용 빌드에만 생기는 것 (\d+)개", key_test_line)
+    key_test_ok = bool(env.get("gestureStop")) or (key_test_line.startswith("테스트 키 검사: 배포용 앱의 파일") and bool(key_test_skipped) and int(key_test_skipped.group(1)) > 0)
     key_ok = key_scan.get("exit") == 0 and "찾은 것 0개" in key_lines and str(env.get("releaseKeyScan", "")).startswith("테스트 키 검사: 배포용 앱의 파일") \
-        and neg_ok and unit_ok and release_app.get("ats") is None and info.get("NSAppTransportSecurity") is None and debug_app.get("ats") is None
+        and neg_ok and key_unit_ok and key_test_ok and release_app.get("ats") is None and info.get("NSAppTransportSecurity") is None and debug_app.get("ats") is None
     add(19, "추가: Release 앱에 테스트 키와 ATS 예외 없음(3-3)", "통과" if key_ok else "실패",
         f"빌드 단계 검사: {env.get('releaseKeyScan', '기록 없음')}. 기기용 빌드: {env.get('deviceKeyScan', '기록 없음')}. Release 시험용 빌드: {env.get('releaseTestKeyScan', '기록 없음')}. 빌드 밖에서 Release 앱 전체를 다시 훑음: {key_lines or '기록 없음'}. "
         f"검사 규칙 단위 테스트: {env.get('keyScanUnit', '기록 없음')}. "
         f"일부러 넣은 빌드(저장소 밖 복사본): " + ", ".join(f"{v} {env.get(k, '확인하지 못함')}" for k, v in negatives.items()) +
         f". ATS 예외: 소스 Info.plist {'없음' if info.get('NSAppTransportSecurity') is None else '있음'}, Release 앱 {'없음' if release_app.get('ats') is None else '있음'}, Debug 앱 {'없음' if debug_app.get('ats') is None else '있음'}(시뮬레이터에서 예외 없이 http://127.0.0.1 에 붙어서 Debug 에도 넣지 않음). 앱에 넣은 공개 키 파일 {release_app.get('examKeyFileBytes')}바이트(0 이면 진짜 공개 키 없음)",
-        "Release 빌드 단계 검사가 돌았고 0건, 테스트 키나 목록 밖 파일이나 폴더를 넣은 빌드와 시험용 빌드라는 알림 없는 시험용 빌드 여섯 가지가 모두 해당 파일과 까닭으로 실패, 검사 규칙 단위 테스트 통과, Release 앱 전체에서 테스트 키 0건, ATS 예외 없음")
+        "Release 빌드 단계 검사가 돌았고 0건, 테스트 키나 목록 밖 파일이나 폴더를 넣은 빌드와 시험용 빌드라는 알림 없는 시험용 빌드 여섯 가지가 모두 해당 파일과 까닭으로 실패, 검사 규칙 단위 테스트 24개 이상 통과(건너뜀 0), Release 시험용 빌드의 검사가 시험용 빌드에만 생기는 것만 건너뛰고 통과, Release 앱 전체에서 테스트 키 0건, ATS 예외 없음")
 
     # 20 껍데기의 요청이 정해진 주소 밖으로 나가지 않음
     net_unit = {x["name"]: x for x in unit_tests if x["suite"] in ("ReleaseNetworkTests", "RemoteBridgeTests")}

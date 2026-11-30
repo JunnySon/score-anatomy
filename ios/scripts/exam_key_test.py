@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """exam_key.py 의 배포용 앱 검사(scan)와 selftest 의 판정 규칙 단위 테스트. Xcode 없이 돈다.
 
-verify.sh 19번이 부른다. 혼자 돌릴 때: python3 -B ios/scripts/exam_key_test.py
+verify.sh 19번이 빌드 단계와 같은 Xcode 의 python3 로 부른다. 혼자 돌릴 때: xcrun python3 -B ios/scripts/exam_key_test.py
 임시 폴더에 가짜 앱을 만들어 scan_app 과 scan 명령을 부른다. 빌드 스크립트 샌드박스가 막는 폴더와 파일은 권한을 뺀 것(chmod 000)으로
 흉내 낸다. 판정이 폴더를 읽을 수 있는지에 기대지 않는지(저장소 자리와 상관없이 같은 판정인지)는 같은 앱을 막기 전과 뒤에 훑어 견준다.
 """
@@ -27,6 +27,7 @@ TEST_BUILD_FOLDER = ("이 앱에서는 시험용 빌드(build-for-testing)에만
                      "(시험용 빌드면 SA_KEY_SCAN_TEST_BUILD=YES 로 빌드해요. 배포용 빌드면 앞 시험용 빌드가 남긴 것이니"
                      " clean 한 뒤 다시 빌드해요).")
 TEST_BUILD_ENTRY = "시험용 빌드(build-for-testing)에만 생기는 것이라 배포용 빌드에는 없어야 해요"
+LINK = "링크라서 따라가 검사하지 않았어요(앱 안에는 링크가 없어야 해요)."
 
 
 class FakeApp:
@@ -180,20 +181,33 @@ class ScanAppTests(TempTestCase):
         self.assertEqual(problems, [])
         self.assertEqual((scanned, skipped), (5, 2))
 
-    def test_symlink_is_not_followed_as_a_folder(self):
-        os.makedirs(os.path.join(self.root, "outside"))
-        os.symlink(os.path.join(self.root, "outside"), self.fake.path("app-release/link"))
-        self.assertEqual(self.fake.scan()[3], [f"app-release/link: {NOT_LISTED_FILE}"])
+    def test_links_fail_without_being_followed(self):
+        # 링크는 입력으로 적었어도 따라가지 않는다. 가리키는 곳을 샌드박스가 막는지에 따라 판정이 갈리지 않게.
+        outside = os.path.join(self.root, "outside")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "key.txt"), "wb") as f:
+            f.write(TEST_KEY)
+        os.symlink(outside, self.fake.path("app-release/folder-link"))
+        os.symlink(os.path.join(outside, "key.txt"), self.fake.path("app-release/file-link"))
+        self.fake.declared.add(exam_key.same_path(self.fake.path("app-release/file-link")))
+        expected = [f"app-release/file-link: {LINK}", f"app-release/folder-link: {LINK}"]
+        readable = self.fake.scan()
+        self.assertEqual(readable[3], expected)
+        if CAN_LOCK:
+            os.chmod(os.path.join(outside, "key.txt"), 0)
+            self.fake.locked.append(os.path.join(outside, "key.txt"))
+            self.assertEqual(self.fake.scan(), readable)
 
     def test_names_compare_after_nfc(self):
-        # 이 저장소는 한글 이름 폴더 아래에 있고, 그 이름이 NFD 로 올 수 있다. 입력(NFC)과 맞아야 한다.
+        # 이 저장소는 한글 이름 폴더 아래에 있고, 디스크의 이름(여기서는 NFD)과 Xcode 가 넘기는 입력(NFC)의 모양이 다를 수 있다.
         nfd = unicodedata.normalize("NFD", "고딩")
         self.assertNotEqual(nfd, "고딩")
         fake = FakeApp(os.path.join(self.root, nfd))
-        fake.add("app-release/extra.txt", declare=True)
-        scanned, _, _, problems = fake.scan()
+        declared = {unicodedata.normalize("NFC", p) for p in fake.declared}
+        self.assertTrue(all(nfd not in p for p in declared))
+        scanned, _, _, problems = exam_key.scan_app(fake.app, declared, False, exam_key.patterns())
         self.assertEqual(problems, [])
-        self.assertEqual(scanned, 6)
+        self.assertEqual(scanned, 5)
 
 
 class ScanCommandTests(TempTestCase):
@@ -276,6 +290,20 @@ class SelftestTests(TempTestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("읽지 못함: extra/: 폴더를 열지 못했어요(", result.stdout)
         self.assertIn("찾은 것 0개, 읽지 못한 것 1개", result.stdout)
+
+    def test_links_fail_without_being_followed(self):
+        # os.walk 는 폴더 링크를 들어가지 않고 조용히 넘긴다. 그 안의 테스트 키를 놓치지 않게 링크를 실패로 적는다.
+        outside = os.path.join(self.root, "outside")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "key.txt"), "wb") as f:
+            f.write(TEST_KEY)
+        os.symlink(outside, self.fake.path("folder-link"))
+        os.symlink(os.path.join(outside, "key.txt"), self.fake.path("file-link"))
+        result = self.selftest()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("읽지 못함: folder-link: 링크라서 따라가지 않았어요", result.stdout)
+        self.assertIn("읽지 못함: file-link: 링크라서 따라가지 않았어요", result.stdout)
+        self.assertIn("파일 5개, 찾은 것 0개, 읽지 못한 것 2개", result.stdout)
 
 
 if __name__ == "__main__":

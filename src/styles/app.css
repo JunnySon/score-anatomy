@@ -231,6 +231,7 @@ a {
   align-items: center;
   justify-content: center;
   border-radius: var(--r-btn);
+  transition: background-color var(--t);
 }
 .icon-btn:active {
   background: var(--surface);
@@ -348,6 +349,7 @@ a {
   font-weight: 400;
   color: var(--text-sub);
   text-decoration: none;
+  transition: background-color var(--t);
 }
 .tab[aria-current='page'] {
   color: var(--text);
@@ -381,11 +383,13 @@ a {
   transition:
     background-color var(--t),
     border-color var(--t),
-    color var(--t);
+    color var(--t),
+    filter var(--t);
 }
 /* 눌림은 색으로만 보이고, 누르는 순간 바로 바뀐다(전환 시간 0). 누를 수 있는 요소에는 크기 변형을 걸지 않는다(가장자리 누름이 빠질 수 있다).
-   손을 떼면 원래 색으로는 전환 시간(--t) 동안 돌아간다. */
+   손을 떼면 원래 색으로는 전환 시간(--t) 동안 돌아간다(누를 수 있는 요소마다 바탕색 전환을 걸어 둔다). */
 .btn:active,
+.icon-btn:active,
 .key:active,
 .cell:active,
 .mark-cell:active,
@@ -475,9 +479,14 @@ details > summary:active {
 .badge-btn .badge {
   color: var(--accent);
   border-color: var(--accent);
+  transition: background-color var(--t);
 }
 .badge-btn:active .badge {
   background: var(--surface);
+}
+.box .badge-btn:active .badge,
+.card .badge-btn:active .badge {
+  background: var(--line);
 }
 
 /* 작은 표식: 정답색과 오답색은 여기에만, 기호와 글자를 함께 쓴다 */
@@ -558,15 +567,22 @@ details > summary:active {
   border-radius: var(--r-btn);
   background: var(--bg);
   text-align: left;
-  transition: border-color var(--t);
+  transition:
+    border-color var(--t),
+    background-color var(--t);
 }
 .opt[aria-checked='true'] {
   border: 2px solid var(--accent);
   padding: calc(var(--s2) - 1px) calc(var(--s3) - 1px);
   font-weight: 600;
 }
+/* 눌린 고르는 줄: 배경색인 곳에서는 표면색, 표면색 상자와 카드 안에서는 경계선 색으로 바뀐다. */
 .opt:active {
   background: var(--surface);
+}
+.box .opt:active,
+.card .opt:active {
+  background: var(--line);
 }
 /* 굵기 600은 첫 줄 글자에만 준다. 보조 글자와 배지는 400 그대로다. */
 .opt[aria-checked='true'] .sub,
@@ -622,7 +638,9 @@ details > summary:active {
   border: 1px solid var(--outline);
   border-radius: var(--r-chip);
   background: var(--bg);
-  transition: border-color var(--t);
+  transition:
+    border-color var(--t),
+    background-color var(--t);
 }
 /* 고른 칩은 테두리가 굵어지고 체크 표시가 붙는다. 그래도 폭은 그대로다(체크 표시와 틈만큼 양옆 여백을 줄이고 글자 굵기는 바꾸지 않는다).
    폭이 늘면 옆 칩이 밀려서, 같은 자리를 다시 눌렀을 때 다른 칩이 눌린다. */
@@ -864,7 +882,9 @@ details > summary:active {
   border-radius: var(--r-btn);
   background: var(--bg);
   font-weight: 600;
-  transition: background-color var(--t);
+  transition:
+    background-color var(--t),
+    filter var(--t);
 }
 .key:active {
   background: var(--line);
@@ -943,6 +963,9 @@ details > summary:active {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  transition:
+    border-color var(--t),
+    background-color var(--t);
 }
 .mark-cell span {
   padding: 0 3px;
@@ -1041,6 +1064,9 @@ details > summary:active {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  transition:
+    border-color var(--t),
+    background-color var(--t);
 }
 .short-mark[aria-pressed='true'] {
   border: 2px solid var(--text);
@@ -1178,6 +1204,7 @@ details > summary {
   font-weight: 600;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--t);
 }
 /* 눌린 펼침 설명: 글자 버튼과 같이 배경색인 곳에서는 표면색, 표면색 상자와 카드 안에서는 배경색으로 바뀐다. */
 details > summary:active {

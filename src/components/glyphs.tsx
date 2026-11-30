@@ -67,5 +67,22 @@ export function GlyphSteps() {
   );
 }
 
+/**
+ * 빈 화면: 아직 아무것도 채우지 않은 칸 여섯(두 줄). 둘레만 윤곽색으로 그린다.
+ * 채움, 빗금, 점선은 점수 해부 막대의 뜻이 있어서 쓰지 않는다.
+ */
+export function GlyphEmpty() {
+  return (
+    <svg className="glyph glyph--empty" width="48" height="48" viewBox="0 0 48 48" fill="none" strokeWidth={STROKE} aria-hidden="true" focusable="false">
+      <rect className="g-line" x="5" y="9" width="11" height="13" rx="2.5" />
+      <rect className="g-line" x="18.5" y="9" width="11" height="13" rx="2.5" />
+      <rect className="g-line" x="32" y="9" width="11" height="13" rx="2.5" />
+      <rect className="g-line" x="5" y="26" width="11" height="13" rx="2.5" />
+      <rect className="g-line" x="18.5" y="26" width="11" height="13" rx="2.5" />
+      <rect className="g-line" x="32" y="26" width="11" height="13" rx="2.5" />
+    </svg>
+  );
+}
+
 /** 쓰는 법의 네 걸음 그림. 시작 화면의 요약이 쓰고, 쓰는 법 바텀시트도 같은 그림을 쓴다. */
 export const STEP_GLYPHS = [GlyphInput, GlyphMark, GlyphAnatomy, GlyphSteps] as const;

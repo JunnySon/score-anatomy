@@ -398,6 +398,7 @@ a {
 .chip:active,
 .tab:active,
 .badge-btn:active .badge,
+button.hitem__open:active,
 details > summary:active {
   transition-duration: 0s;
 }
@@ -418,6 +419,12 @@ details > summary:active {
 }
 .btn--secondary:active {
   background: var(--surface);
+}
+/* 눌린 보조 버튼: 표면색 상자, 카드, 키패드 위 안내 판 안에서는 바탕(표면색)과 같아지지 않게 경계선 색으로 바뀐다(칩, 고르는 줄, 추정 배지와 같은 규칙). */
+.box .btn--secondary:active,
+.card .btn--secondary:active,
+.pad-msg .btn--secondary:active {
+  background: var(--line);
 }
 .btn--text {
   color: var(--accent);
@@ -441,6 +448,10 @@ details > summary:active {
   border-style: dashed;
   color: var(--text-sub);
   cursor: default;
+}
+/* 쓸 수 없는 보조 버튼(5행 방식 첫 쪽의 "이전" 등)은 잠긴 키처럼 눌러도 색이 바뀌지 않는다. 위의 상자 안 눌림 색보다 뒤에 둔다. */
+.btn--secondary[aria-disabled='true']:active {
+  background: var(--bg);
 }
 .link {
   color: var(--accent);
@@ -549,6 +560,11 @@ details > summary:active {
 .remote-notice .btn--text:active {
   background: var(--bg);
 }
+/* 쓸 수 없는 동안(aria-disabled)의 글자 버튼은 잠긴 키처럼 눌림 색을 보이지 않는다(받은 자료 안내의 "새로 확인"이 응답을 기다리는 동안).
+   상자, 카드, 안내 안의 글자 버튼 눌림 색과 겨루므로 그 규칙들보다 뒤에 둔다. */
+.btn--text[aria-disabled='true']:active {
+  background: none;
+}
 
 /* 고르는 줄(라디오) */
 .opts {
@@ -598,16 +614,22 @@ details > summary:active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: border-color var(--t);
 }
 .opt[aria-checked='true'] .opt__dot {
   border-color: var(--accent);
 }
-.opt[aria-checked='true'] .opt__dot::after {
+/* 고른 줄의 동그라미 안 점: 줄의 테두리와 함께 고른 상태의 전환(--t)으로 나타나고 사라진다. 크기는 바뀌지 않는다. */
+.opt__dot::after {
   content: '';
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--accent);
+  background-color: transparent;
+  transition: background-color var(--t);
+}
+.opt[aria-checked='true'] .opt__dot::after {
+  background-color: var(--accent);
 }
 .opt__main {
   flex: 1;
@@ -914,6 +936,12 @@ details > summary:active {
 }
 .key[aria-pressed='true'] {
   border: 2px solid var(--accent);
+}
+/* 고른 상태가 있는 키(재풀이의 5지선다, 답 고치기 시트): 고른 테두리도 고른 상태의 전환(--t)으로 바뀐다(고르는 줄, 칩, 칸과 같다).
+   누르는 순간의 색은 전환 0 묶음의 .key:active 가 그대로 맡는다(그래서 전환 시간은 건드리지 않고 대상만 적는다).
+   답 넣기 화면의 키에는 aria-pressed 가 없어서 바뀌지 않는다. */
+.key[aria-pressed] {
+  transition-property: background-color, border-color, filter;
 }
 /* 잠긴 키(키패드 잠금, src/logic/keypad.ts): 흐리게 보인다. 색 대비는 보조 글자 기준을 지킨다. */
 .key[aria-disabled='true'],
@@ -1336,6 +1364,11 @@ details[open] > summary::after {
   stroke: var(--accent);
   fill: var(--accent-soft);
 }
+/* 빈 화면의 칸 그림(src/components/glyphs.tsx 의 GlyphEmpty). 글자 위에 블록으로 둔다. */
+.glyph--empty {
+  display: block;
+  margin-top: var(--s6);
+}
 
 /* 시작 화면: 이름 옆의 칸 그림, 쓰는 법 네 걸음 요약 */
 .brand {
@@ -1399,6 +1432,13 @@ details[open] > summary::after {
   flex-direction: column;
   justify-content: center;
   text-align: left;
+  border-radius: var(--r-btn);
+  transition: background-color var(--t);
+}
+/* 눌린 기록 줄: 배경색 위라 표면색으로 바뀐다(누르는 순간 바로, 손을 떼면 --t 동안 돌아감).
+   시험을 찾지 못한 기록 자리(div.hitem__open)는 누를 수 없어서 버튼에만 건다. */
+button.hitem__open:active {
+  background: var(--surface);
 }
 
 /* 움직임 줄이기 설정을 따른다 */

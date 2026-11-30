@@ -82,8 +82,8 @@ a {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* 손가락으로 연 바텀시트나 확인 대화상자를 닫으면 연 버튼으로 초점이 돌아오는데, 그때는 고리를 그리지 않는다(src/components/opener.ts).
-   다음 키 누름이나 초점이 떠날 때 이 표지가 빠져서 키보드를 쓰면 고리가 평소대로 보인다. */
+/* 손가락이나 마우스로 바텀시트나 확인 대화상자를 닫으면 연 버튼으로 초점이 돌아오는데, 그때는 고리를 그리지 않는다(src/components/opener.ts).
+   고리를 끄는 focus 옵션을 모르는 엔진을 위한 표지다. 키를 누르거나 초점이 다른 요소로 옮겨 가면 빠진다. */
 [data-quiet-focus]:focus-visible {
   outline: none;
 }
@@ -1315,7 +1315,10 @@ details[open] > summary::after {
   align-items: center;
   min-height: 56px;
   padding: var(--s1) var(--s1) var(--s1) var(--gutter);
-  /* 글자를 키워 바텀시트 안을 내려 읽어도 제목과 닫기 버튼이 위에 남는다. 내리지 않았을 때의 모양은 그대로다. */
+}
+/* 쓰는 법 바텀시트는 글자를 키우면 길어서, 내려 읽어도 제목과 닫기 버튼이 위에 남게 한다(내리지 않았을 때의 모양은 그대로다).
+   누르는 것이 안에 있는 바텀시트(답 고치기 등)에는 걸지 않는다. 키보드로 위로 옮겨 간 키가 붙어 있는 머리 밑에 가려질 수 있어서다. */
+.sheet:has(> .sheet__body > .howto) > .sheet__head {
   position: sticky;
   top: 0;
   z-index: 1;

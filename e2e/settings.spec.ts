@@ -177,35 +177,85 @@ test.describe('쓰는 법', () => {
     }
   });
 
-  test('손가락으로 눌러 열고 닫아도 연 버튼으로 초점이 돌아온다(누를 때 버튼이 초점을 받지 않는 경우)', async ({ page }) => {
-    for (const o of openers) {
-      await openWith(page, o.store, o.hash);
-      const opener = page.getByTestId(o.testId);
-      await waitSettled(page);
-      await opener.tap();
-      await expect(sheet(page), `${o.name}: 열림`).toBeVisible();
+  test('손가락으로 열고 닫으면 연 버튼으로 초점이 돌아오되 고리는 그리지 않는다(두 번째에도). 키보드로 닫으면 고리가 보인다', async ({ page }) => {
+    const tapClose = async () => {
       await waitSettled(page);
       await sheet(page).getByRole('button', { name: S.common.close, exact: true }).tap();
       await expect(sheet(page)).toHaveCount(0);
-      await expect(opener, `${o.name}: 닫은 뒤 초점`).toBeFocused();
-      // 손가락으로 연 버튼은 누를 때 초점을 받지 않았으므로, 돌아온 초점에 고리를 그리지 않는다(고른 표시처럼 보이지 않게).
-      await expect(opener, `${o.name}: 손가락으로 닫은 뒤 초점 고리`).toHaveCSS('outline-style', 'none');
-      // 그 뒤에 키보드를 쓰면 고리가 평소대로 보인다.
-      await page.keyboard.press('Shift');
-      await expect(opener, `${o.name}: 키를 누른 뒤`).not.toHaveAttribute('data-quiet-focus', '');
+    };
+    for (const o of openers) {
+      await openWith(page, o.store, o.hash);
+      const opener = page.getByTestId(o.testId);
+      for (const round of [1, 2]) {
+        await waitSettled(page);
+        await opener.tap();
+        await expect(sheet(page), `${o.name} ${round}: 열림`).toBeVisible();
+        await tapClose();
+        await expect(opener, `${o.name} ${round}: 닫은 뒤 초점`).toBeFocused();
+        // 손가락으로 닫았으므로 돌아온 초점에 고리를 그리지 않는다(고른 표시처럼 보이지 않게). 표지는 고리를 끄는 옵션을 모르는 엔진을 위한 것이다.
+        await expect(opener, `${o.name} ${round}: 표지`).toHaveAttribute('data-quiet-focus', '');
+        await expect(opener, `${o.name} ${round}: 고리 없음`).toHaveCSS('outline-style', 'none');
+      }
+      // 손가락으로 열었어도 Esc(키보드)로 닫으면 고리가 보인다.
+      await waitSettled(page);
+      await opener.tap();
+      await expect(sheet(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(sheet(page)).toHaveCount(0);
+      await expect(opener, `${o.name}: Esc 뒤 초점`).toBeFocused();
+      await expect(opener).not.toHaveAttribute('data-quiet-focus', '');
+      await expect(opener, `${o.name}: Esc 뒤 고리`).toHaveCSS('outline-style', 'solid');
     }
-    // 설정 화면의 모두 지우기 확인도 같다: 손가락으로 지우면 남은(쓸 수 없는 모양의) 버튼으로 초점이 돌아오고 고리는 없다.
+    // 설정 화면의 모두 지우기 확인도 같다: 손가락으로 그만두기 두 번과 지우기 모두 고리 없이 그 버튼으로 돌아온다.
     await openWith(page, twoRecords(), '/settings');
     const removeAll = page.getByTestId('settings-remove-all');
-    await waitSettled(page);
-    await removeAll.tap();
-    await expect(page.getByRole('alertdialog')).toBeVisible();
-    await waitSettled(page);
-    await page.getByRole('alertdialog').getByRole('button', { name: S.history.confirmYes, exact: true }).tap();
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    const dialog = page.getByRole('alertdialog');
+    for (const answer of [S.history.confirmNo, S.history.confirmNo, S.history.confirmYes]) {
+      await waitSettled(page);
+      await removeAll.tap();
+      await expect(dialog).toBeVisible();
+      await waitSettled(page);
+      await dialog.getByRole('button', { name: answer, exact: true }).tap();
+      await expect(dialog).toHaveCount(0);
+      await expect(removeAll, `${answer} 뒤 초점`).toBeFocused();
+      await expect(removeAll, `${answer} 뒤 고리 없음`).toHaveCSS('outline-style', 'none');
+    }
     await expect(removeAll).toHaveAttribute('aria-disabled', 'true');
-    await expect(removeAll).toBeFocused();
-    await expect(removeAll).toHaveCSS('outline-style', 'none');
+  });
+
+  test('고리를 끄는 focus 옵션을 모르는 엔진에서도 손가락으로 닫은 뒤 고리가 없고, 창을 바꿨다 돌아와도 그대로이며, 키를 누르면 표지가 빠진다', async ({ page }) => {
+    // focusVisible 옵션을 지워서 그 옵션을 모르는 엔진처럼 만든다.
+    await page.addInitScript(() => {
+      const original = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+        const rest = { ...(options ?? {}) } as FocusOptions & { focusVisible?: boolean };
+        delete rest.focusVisible;
+        return original.call(this, rest);
+      };
+    });
+    await openWith(page, EMPTY, '/');
+    const opener = page.getByTestId('start-howto');
+    await waitSettled(page);
+    await opener.tap();
+    await expect(sheet(page)).toBeVisible();
+    await waitSettled(page);
+    await sheet(page).getByRole('button', { name: S.common.close, exact: true }).tap();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(opener).toHaveAttribute('data-quiet-focus', '');
+    await expect(opener).toHaveCSS('outline-style', 'none');
+    // 탭이나 앱이 뒤로 갔다 돌아올 때의 blur 와 focus 는 초점을 옮기지 않아서 표지가 남는다.
+    await opener.evaluate((el) => {
+      el.dispatchEvent(new FocusEvent('blur'));
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      el.dispatchEvent(new FocusEvent('focus'));
+    });
+    await expect(opener).toHaveAttribute('data-quiet-focus', '');
+    await expect(opener).toHaveCSS('outline-style', 'none');
+    // 키를 누르면 표지가 빠진다(그 뒤로는 키보드의 고리가 평소대로 보인다).
+    await page.keyboard.press('Tab');
+    await expect(opener).not.toHaveAttribute('data-quiet-focus', '');
   });
 
   test('처음 켰을 때 저절로 뜨지 않고, 열고 닫아도 기록에 아무것도 남기지 않는다', async ({ page }) => {
@@ -402,10 +452,27 @@ test('큰 글자: 시작 화면의 이름 줄, 기록 화면의 제목 줄, 표�
     addMetric({ kind: 'overflow-settings', bundle: 'web', width: 360, state: `${name}(글자 150%)`, ...o });
     expect.soft(o.docW, `${name}: 문서 폭`).toBeLessThanOrEqual(o.vw);
     expect.soft(o.offenders, `${name}: 화면 밖으로 나간 요소`).toEqual([]);
-    if (name === '표시') {
-      // 위쪽 줄의 "쓰는 법 보기" 옆에서도 시험 이름이 잘리지 않는다(두 줄까지 보인다).
-      const title = await page.locator('.top__title').evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, text: el.textContent }));
-      expect.soft(title.sh, `${name}: 시험 이름(${title.text})이 두 줄 안에 다 보임`).toBeLessThanOrEqual(title.ch + 1);
-    }
   }
+});
+
+test('표시 화면의 위쪽 줄: "쓰는 법 보기" 옆의 긴 시험 이름은 두 줄까지 보이고 말줄임표가 붙으며, 위쪽 줄 높이와 칸 격자의 자리는 그대로다', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openWith(page, ungraded(), '/marks');
+  const title = page.locator('header.top .top__title');
+  const gridY = async () => (await page.locator('main .grid5').boundingBox())!.y;
+  const before = await gridY();
+  // 실제 시험 이름처럼 긴 이름(세 줄 넘게 필요한 길이)으로 바꿔서 잰다.
+  await title.evaluate((el) => {
+    el.textContent = '2027학년도 3월 고2 전국연합학력평가 수학 영역 공통과목과 선택과목';
+  });
+  const m = await title.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { clamp: cs.getPropertyValue('-webkit-line-clamp'), ws: cs.whiteSpace, h: el.clientHeight, sh: el.scrollHeight, lh: parseFloat(cs.lineHeight) };
+  });
+  expect(m.clamp).toBe('2');
+  expect(m.ws).toBe('normal');
+  expect(m.h, '두 줄 높이 안').toBeLessThanOrEqual(2 * m.lh + 1);
+  expect(m.sh, '두 줄을 넘는 부분은 잘림(말줄임표)').toBeGreaterThan(m.h);
+  expect((await page.locator('header.top').boundingBox())!.height).toBeCloseTo(48, 0);
+  expect(await gridY()).toBeCloseTo(before, 0);
 });

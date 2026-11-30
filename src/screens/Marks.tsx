@@ -75,7 +75,7 @@ export function Marks({ h }: { h: SessionHandle }) {
           back={h.path('/review')}
           title={exam.title}
           right={
-            <button type="button" className="btn btn--text" data-testid="marks-howto" onClick={howTo.open}>
+            <button type="button" className="btn btn--text top__howto" data-testid="marks-howto" onClick={howTo.open}>
               {S.guide.open}
             </button>
           }

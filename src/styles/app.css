@@ -82,6 +82,11 @@ a {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* 손가락으로 연 바텀시트나 확인 대화상자를 닫으면 연 버튼으로 초점이 돌아오는데, 그때는 고리를 그리지 않는다(src/components/opener.ts).
+   다음 키 누름이나 초점이 떠날 때 이 표지가 빠져서 키보드를 쓰면 고리가 평소대로 보인다. */
+[data-quiet-focus]:focus-visible {
+  outline: none;
+}
 
 .sr-only {
   position: absolute;
@@ -221,6 +226,15 @@ a {
 }
 .top__title--lead {
   padding-left: var(--s4);
+}
+/* 오른쪽에 "쓰는 법 보기"가 있는 위쪽 줄(표시 화면)은 시험 이름 자리가 좁아서 두 줄까지 보이고, 그래도 넘치면 말줄임표를 단다.
+   기본 글자 크기에서는 두 줄(24px 두 줄)도 위쪽 줄의 높이(48px) 안이라 칸 격자와 아래 띠가 움직이지 않는다. */
+.top:has(> .top__howto) > .top__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
 }
 
 .icon-btn {
@@ -1301,6 +1315,11 @@ details[open] > summary::after {
   align-items: center;
   min-height: 56px;
   padding: var(--s1) var(--s1) var(--s1) var(--gutter);
+  /* 글자를 키워 바텀시트 안을 내려 읽어도 제목과 닫기 버튼이 위에 남는다. 내리지 않았을 때의 모양은 그대로다. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
 }
 .sheet__title {
   flex: 1;

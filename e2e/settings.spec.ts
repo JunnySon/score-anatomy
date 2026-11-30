@@ -9,7 +9,9 @@ import { sessionRecord, storeOf } from './remoteData';
 // 설정 화면과 쓰는 법 바텀시트(작업 지시서 8 고침 3의 1-5 2번, 3번)의 흐름, 초점, 화면 검사, 캡처, 가로 넘침.
 // 화면 검사는 모든 화면 검사(e2e/screens.spec.ts)와 같은 기준(e2e/audit.ts)이다. 그 코스의 캡처 수(79장)는 그대로 두고,
 // 이 화면들의 캡처는 docs/screens/settings 아래에 따로 남긴다.
-// 앱용 묶음 안의 설정 화면은 묶음을 다시 만든 뒤에 e2e/settings-bundle.spec.ts 가 본다.
+// 앱용 묶음 안의 설정 화면은 묶음을 0.3.6 으로 다시 만든 뒤에 따로 본다(커밋 묶음 3).
+// 가로 넘침 기록은 kind 'overflow-settings' 로 남긴다. verify 3번의 가로 넘침 수(일반 빌드 화면 17개와 앱 묶음 화면 6개)에 섞이지 않게 하려는 것이고,
+// 넘침이 없는지는 이 파일의 테스트가 직접 본다.
 
 const VERSION = (JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 const EMPTY = { version: 1, sessions: [], currentId: null, inputMode: 'keypad', testRuns: [], activeRunId: null };
@@ -169,6 +171,8 @@ test.describe('쓰는 법', () => {
         await expect(sheet(page), `${o.name}: ${way}로 닫힘`).toHaveCount(0);
         await expect(page.locator('main.body')).not.toHaveAttribute('inert', '');
         await expect(opener, `${o.name}: ${way}로 닫은 뒤 초점`).toBeFocused();
+        // 키보드로 닫으면 돌아온 초점의 고리가 보인다(초점을 받은 버튼으로 연 경우).
+        if (way === 'Esc') await expect(opener, `${o.name}: Esc 뒤 초점 고리`).toHaveCSS('outline-style', 'solid');
       }
     }
   });
@@ -184,7 +188,24 @@ test.describe('쓰는 법', () => {
       await sheet(page).getByRole('button', { name: S.common.close, exact: true }).tap();
       await expect(sheet(page)).toHaveCount(0);
       await expect(opener, `${o.name}: 닫은 뒤 초점`).toBeFocused();
+      // 손가락으로 연 버튼은 누를 때 초점을 받지 않았으므로, 돌아온 초점에 고리를 그리지 않는다(고른 표시처럼 보이지 않게).
+      await expect(opener, `${o.name}: 손가락으로 닫은 뒤 초점 고리`).toHaveCSS('outline-style', 'none');
+      // 그 뒤에 키보드를 쓰면 고리가 평소대로 보인다.
+      await page.keyboard.press('Shift');
+      await expect(opener, `${o.name}: 키를 누른 뒤`).not.toHaveAttribute('data-quiet-focus', '');
     }
+    // 설정 화면의 모두 지우기 확인도 같다: 손가락으로 지우면 남은(쓸 수 없는 모양의) 버튼으로 초점이 돌아오고 고리는 없다.
+    await openWith(page, twoRecords(), '/settings');
+    const removeAll = page.getByTestId('settings-remove-all');
+    await waitSettled(page);
+    await removeAll.tap();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await waitSettled(page);
+    await page.getByRole('alertdialog').getByRole('button', { name: S.history.confirmYes, exact: true }).tap();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(removeAll).toHaveAttribute('aria-disabled', 'true');
+    await expect(removeAll).toBeFocused();
+    await expect(removeAll).toHaveCSS('outline-style', 'none');
   });
 
   test('처음 켰을 때 저절로 뜨지 않고, 열고 닫아도 기록에 아무것도 남기지 않는다', async ({ page }) => {
@@ -351,7 +372,7 @@ test('가로 넘침: 설정 화면과 쓰는 법 바텀시트가 폭 일곱 가�
       await openWith(page, s.store(), s.hash);
       if (s.prepare) await s.prepare(page);
       const o = await measure(page);
-      addMetric({ kind: 'overflow', bundle: 'web', width, state: s.name, ...o });
+      addMetric({ kind: 'overflow-settings', bundle: 'web', width, state: s.name, ...o });
       const at = `${width}px ${s.name}`;
       expect.soft(o.vw, at).toBe(width);
       expect.soft(o.docW, `${at}: 문서(html)의 스크롤 폭`).toBeLessThanOrEqual(o.vw);
@@ -378,8 +399,13 @@ test('큰 글자: 시작 화면의 이름 줄, 기록 화면의 제목 줄, 표�
     await openWith(page, store, hash);
     await bigText();
     const o = await measure(page);
-    addMetric({ kind: 'overflow', bundle: 'web', width: 360, state: `${name}(글자 150%)`, ...o });
+    addMetric({ kind: 'overflow-settings', bundle: 'web', width: 360, state: `${name}(글자 150%)`, ...o });
     expect.soft(o.docW, `${name}: 문서 폭`).toBeLessThanOrEqual(o.vw);
     expect.soft(o.offenders, `${name}: 화면 밖으로 나간 요소`).toEqual([]);
+    if (name === '표시') {
+      // 위쪽 줄의 "쓰는 법 보기" 옆에서도 시험 이름이 잘리지 않는다(두 줄까지 보인다).
+      const title = await page.locator('.top__title').evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, text: el.textContent }));
+      expect.soft(title.sh, `${name}: 시험 이름(${title.text})이 두 줄 안에 다 보임`).toBeLessThanOrEqual(title.ch + 1);
+    }
   }
 });

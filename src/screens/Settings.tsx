@@ -83,7 +83,8 @@ export function Settings({ from }: { from: SettingsFrom }) {
         <h2 className="title" id={privacyId}>
           {S.settings.privacyTitle}
         </h2>
-        <ul className="rule-list facts mt3">
+        {/* 목록 표시(점이나 번호)가 없는 목록을 WebKit 은 목록으로 알리지 않아서 role="list" 를 적는다(시작 화면의 네 걸음과 같다). */}
+        <ul className="rule-list facts mt3" role="list">
           {lines.map((line) => (
             <li key={line}>{line}</li>
           ))}

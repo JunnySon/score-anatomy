@@ -149,7 +149,7 @@ src/
   state/            기록 저장(브라우저는 localStorage, 앱은 다리), 사용성 테스트 측정 기록
   platform/         브라우저와 아이폰 앱에 따라 다른 것(저장, 복사, 햅틱, 앱 문구, 시험 자료 넘겨받기). app.ts 는 앱용 묶음에만 실어요
   tools/            사용성 테스트 도구(진행자용 화면, 5행 방식) 모듈. 앱 배포용 묶음은 빈 모듈(none.ts)을 실어요
-  screens/          화면 12종
+  screens/          화면 13종
   components/       공통 부품(화면 틀, 키패드, 바텀시트, 점수 막대, 알림)
 e2e/                화면 흐름 테스트와 화면 검사(Playwright)
 scripts/            검증 스크립트, 단일 HTML 빌드, 앱용 묶음 빌드, 전달용 파일 묶기, 시험 자료 발행 도구(exams.mjs, exams/)

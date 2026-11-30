@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { BrandMark, STEP_GLYPHS } from '../components/glyphs';
+import { useHowTo } from '../components/HowTo';
 import { ScoreBar } from '../components/ScoreBar';
 import { Badge, Screen } from '../components/ui';
 import { findBundledExam, SAMPLE_EXAM_ID } from '../exams';
@@ -9,7 +10,7 @@ import { analyze, gradeExam } from '../logic/scoring';
 import { selectSteps } from '../logic/steps';
 import { typesPendingText } from '../logic/text';
 import { platform } from '#platform';
-import { navigate } from '../router';
+import { navigate, settingsPath } from '../router';
 import { demoStore } from '../state/demo';
 import { S } from '../strings';
 import type { Exam } from '../types';
@@ -38,6 +39,7 @@ function usePreview() {
 
 export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResume?: () => void }) {
   const preview = usePreview();
+  const howTo = useHowTo();
   const openSample = () => {
     demoStore.reset();
     navigate('/demo/anatomy');
@@ -48,6 +50,8 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
       // 넘겨받은 새 자료로 "이어서 보기"가 생기거나 없어지면 "예시 결과 보기"의 폭과 자리가 바뀐다. 학생이 누르지 않았어도 잠깐 막아
       // 바뀌기 전 자리를 누른 것이 다른 버튼에 닿지 않게 한다(별도 검토 2차 W7).
       shiftKey={resumeTo ? 'resume' : 'none'}
+      // 쓰는 법 바텀시트(작업 지시서 8 고침 3의 1-5). 누를 때만 열고, 처음 켰을 때 저절로 띄우지 않는다.
+      layer={howTo.sheet}
       actions={
         <>
           <div className="actions__row">
@@ -78,6 +82,10 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
       <div className="brand">
         <BrandMark />
         <h1 className="title brand__name">{S.appName}</h1>
+        {/* 설정으로 가는 버튼(작업 지시서 8 고침 3의 1-5 1번). 이름 줄의 오른쪽 끝에 둔다. */}
+        <button type="button" className="btn btn--text brand__end" data-testid="start-settings" onClick={() => navigate(settingsPath('start'))}>
+          {S.settings.title}
+        </button>
       </div>
       <p className="mt2">{S.start.lead}</p>
       {/* 쓰는 법의 네 걸음 요약(작업 지시서 8 고침 3의 1-5). 누르는 곳이 아니라 차례를 보여 주는 그림과 이름이다. */}
@@ -95,6 +103,12 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
           );
         })}
       </ol>
+      {/* 쓰는 법을 여는 버튼. 네 걸음 목록 밖에 둔다(목록 안에는 누르는 것이 없다). */}
+      <div className="steps4__more">
+        <button type="button" className="btn btn--text" data-testid="start-howto" onClick={howTo.open}>
+          {S.guide.open}
+        </button>
+      </div>
       {preview ? (
         <section className="card mt6" aria-labelledby="preview-title" data-testid="preview">
           <div className="inline">

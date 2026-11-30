@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHowTo } from '../components/HowTo';
 import { Badge, Chip, Message, Screen, TopBar } from '../components/ui';
 import { GradeError } from '../logic/scoring';
 import { navigate } from '../router';
@@ -12,6 +13,7 @@ import type { TimeFeel } from '../types';
 export function Marks({ h }: { h: SessionHandle }) {
   const { exam, session } = h;
   const [msg, setMsg] = useState<string | null>(null);
+  const howTo = useHowTo();
   const mcItems = exam.items.filter((it) => it.kind === 'mc');
   const shortItems = exam.items.filter((it) => it.kind === 'short');
   const released = exam.answerReleased;
@@ -67,7 +69,19 @@ export function Marks({ h }: { h: SessionHandle }) {
 
   return (
     <Screen
-      top={<TopBar back={h.path('/review')} title={exam.title} />}
+      // 쓰는 법을 여는 버튼은 위쪽 줄에 둔다(작업 지시서 8 고침 3의 1-3). 위쪽 줄의 높이는 그대로라 칸 격자와 아래 띠가 움직이지 않는다.
+      top={
+        <TopBar
+          back={h.path('/review')}
+          title={exam.title}
+          right={
+            <button type="button" className="btn btn--text" data-testid="marks-howto" onClick={howTo.open}>
+              {S.guide.open}
+            </button>
+          }
+        />
+      }
+      layer={howTo.sheet}
       actions={actions}
       tabs="current"
       // "답 저장하기"가 같은 자리의 "기록 보기"로 바뀔 때, 연달아 누른 것이 새 버튼에 닿지 않게 한다.

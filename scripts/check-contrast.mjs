@@ -71,8 +71,8 @@ const PAIRS = [
   ['seg-guess', 'surface', '막대의 빗금 조각과 표면', 3],
   ['seg-slip', 'bg', '막대의 윤곽 조각(실수 오답)과 배경', 3],
   ['seg-slip', 'surface', '막대의 윤곽 조각과 표면', 3],
-  ['seg-other', 'bg', '막대의 점선 조각(그 외 오답)과 배경', 3],
-  ['seg-other', 'surface', '막대의 점선 조각과 표면', 3],
+  ['seg-rest', 'bg', '막대의 점선 조각(그 외 오답)과 배경', 3],
+  ['seg-rest', 'surface', '막대의 점선 조각과 표면', 3],
 ];
 
 /**

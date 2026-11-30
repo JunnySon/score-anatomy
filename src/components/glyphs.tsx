@@ -13,7 +13,7 @@ export function BrandMark() {
       <rect className="g-guess" x="18" y="3" width="11" height="11" rx="2.5" />
       <path className="g-guess" d="M18 8l5-5M18 14L29 3M24 14l5-5" strokeLinecap="butt" />
       <rect className="g-slip" x="3" y="18" width="11" height="11" rx="2.5" />
-      <rect className="g-other" x="18" y="18" width="11" height="11" rx="2.5" />
+      <rect className="g-rest" x="18" y="18" width="11" height="11" rx="2.5" />
     </svg>
   );
 }

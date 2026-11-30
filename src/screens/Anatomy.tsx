@@ -119,7 +119,7 @@ export function Anatomy({ h, grade }: { h: SessionHandle; grade: Grade }) {
               ['solid', S.anatomy.legend.plain],
               ['hatch', S.anatomy.legend.guess],
               ['outline', S.anatomy.legend.slip],
-              ['dashed', S.anatomy.legend.other],
+              ['dashed', S.anatomy.legend.rest],
             ] as const
           ).map(([kind, name]) => (
             <li key={kind} className="seg-legend__item">

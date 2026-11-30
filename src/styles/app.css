@@ -1152,7 +1152,7 @@ details > summary:active {
   background: var(--under, var(--bg));
 }
 .seg--dashed {
-  border: 2px dashed var(--seg-other);
+  border: 2px dashed var(--seg-rest);
   background: var(--under, var(--bg));
 }
 .bar--mini {
@@ -1369,8 +1369,8 @@ details[open] > summary::after {
 .g-slip {
   stroke: var(--seg-slip);
 }
-.g-other {
-  stroke: var(--seg-other);
+.g-rest {
+  stroke: var(--seg-rest);
   stroke-dasharray: 3 2.2;
 }
 .g-ink {

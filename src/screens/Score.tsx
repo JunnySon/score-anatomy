@@ -41,8 +41,13 @@ export function Score({ h, grade }: { h: SessionHandle; grade: Grade }) {
       <div className="inline">
         <p className="sub">{exam.title}</p>
         {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
+        {/* 만점은 받은 점수보다 먼저 읽히게 시험 이름 줄에 둔다(작업 지시서 8 고침 3의 1-3, 점수 해부와 같은 자리와 글자). 받은 점수 글자("78점")는 쪼개지 않는다. */}
+        <span className="sub" data-testid="full-mark">
+          {S.anatomy.fullMark(grade.total)}
+        </span>
       </div>
-      <p className="hero mt4" data-testid="score">
+      {/* 총점은 점수 해부와 같은 크기, 같은 숫자 글꼴, 같은 간격이다(점수가 낮아도 높아도 같다). */}
+      <p className="hero fig mt2" data-testid="score">
         {S.common.points(grade.actual)}
       </p>
       <p className="mt2">{S.common.correctOf(grade.itemCount, grade.correctCount)}</p>

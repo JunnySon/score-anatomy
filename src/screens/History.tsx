@@ -1,9 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { platform } from '#platform';
+import { GlyphEmpty } from '../components/glyphs';
 import { Badge, ConfirmDialog, Message, Screen } from '../components/ui';
 import { findExam, useCatalog } from '../exams';
 import { gradeExam } from '../logic/scoring';
-import { navigate } from '../router';
+import { navigate, settingsPath } from '../router';
 import { clearArchiveNotice, deleteAllSessions, deleteSession, isTestDevice, openSession, useAppData } from '../state/hooks';
 import { correctionNotice, correctionOf, resumePath, stageOf } from '../state/session';
 import { store } from '../state/store';
@@ -97,7 +98,13 @@ export function History() {
         ) : null
       }
     >
-      <h1 className="title">{S.history.title}</h1>
+      {/* 제목 줄의 오른쪽 끝에 설정으로 가는 버튼을 둔다(작업 지시서 8 고침 3의 1-5 2번). 앱 시험용과 배포용 묶음에 똑같이 있다. */}
+      <div className="head-row">
+        <h1 className="title">{S.history.title}</h1>
+        <button type="button" className="btn btn--text" data-testid="history-settings" onClick={() => navigate(settingsPath('history'))}>
+          {S.settings.title}
+        </button>
+      </div>
       {archivedNotice && platform.appText ? (
         <div className="mt3" data-testid="history-archived">
           <Message plain>{platform.appText.archived}</Message>
@@ -115,9 +122,13 @@ export function History() {
           {S_TOOLS.testDevice}
         </p>
       ) : sessions.length === 0 ? (
-        <p className="mt4" data-testid="history-empty">
-          {S.history.empty}
-        </p>
+        <>
+          {/* 빈 화면의 칸 그림(작업 지시서 8 고침 3의 1-4). 꾸밈 그림이라 화면 낭독기에서 뺀다. */}
+          <GlyphEmpty />
+          <p className="mt4" data-testid="history-empty">
+            {S.history.empty}
+          </p>
+        </>
       ) : (
         <>
           <ul className="rule-list mt4" aria-label={S.history.listLabel}>

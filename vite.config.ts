@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -34,6 +35,12 @@ function variantExams(): Plugin {
   };
 }
 
+/**
+ * 설정 화면의 앱 버전(작업 지시서 8 고침 3의 1-5 2번). package.json 의 version 만 싣는다.
+ * 빌드 시각이나 커밋은 싣지 않는다. 같은 코드로 앱용 묶음을 다시 만들면 같은 묶음이 나와야 한다(verify 11번).
+ */
+const VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 // 일반 빌드는 Pretendard dynamic subset을 프로젝트 안에 싣고,
 // 단일 HTML 빌드(mode single)와 앱용 묶음(mode app-test, app-release)은 시스템 글꼴만 쓴다.
 // 앱용 묶음은 scripts/app-bundles.mjs 가 이 두 모드로 빌드한 뒤 파일 하나로 묶는다.
@@ -52,6 +59,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), ...(variant ? [variantExams()] : [])],
     define: {
       __SA_TOOLS__: JSON.stringify(withTools),
+      __SA_VERSION__: JSON.stringify(VERSION),
     },
     resolve: {
       alias: {

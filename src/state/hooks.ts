@@ -308,6 +308,21 @@ export function isTestDevice(d: AppData): boolean {
 }
 
 /**
+ * 설정 화면의 "기록 모두 지우기" 자리(작업 지시서 8 고침 3의 1-5 2번). 기록 화면의 "모두 지우기"가 보이는 조건과 같다.
+ * - test-device: 테스트 기기(측정 기록만 남아 있음). 기록 화면처럼 안내만 둔다.
+ * - measuring: 측정이 진행 중. 기록 화면처럼 두지 않는다(앞 참가자의 기록까지 지우지 않게).
+ * - empty: 지울 시험 기록이 없다.
+ * - ready: 지울 수 있다(기록 화면에 "모두 지우기"가 보이는 때).
+ * tools 는 사용성 테스트 도구가 있는 빌드인지다. 단위 테스트가 앱 배포용 빌드의 경우를 볼 수 있게 받는다.
+ * 두 조건에 __SA_TOOLS__ 를 함께 적어서 앱 배포용 묶음에서는 측정 기록 코드(activeRun)가 빌드할 때 빠진다(기본값만으로는 빠지지 않는다).
+ */
+export function removeAllState(d: AppData, tools: boolean = __SA_TOOLS__): 'test-device' | 'measuring' | 'empty' | 'ready' {
+  if (__SA_TOOLS__ && tools && d.activeRunId === null && d.testRuns.length > 0) return 'test-device';
+  if (__SA_TOOLS__ && tools && activeRun(d) !== null) return 'measuring';
+  return d.sessions.length === 0 ? 'empty' : 'ready';
+}
+
+/**
  * 연달아 누르기 보호가 버린 누름을 측정 기록에 센다. counted 는 지금 화면이 측정에 묶인 화면인지다
  * (진행자용 화면, 예시 결과, 측정에 묶이지 않은 기록의 화면에서는 세지 않는다).
  */

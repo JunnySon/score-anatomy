@@ -18,6 +18,7 @@ export type RouteName =
   | 'steps'
   | 'retry'
   | 'history'
+  | 'settings'
   | 'test'
   | 'unknown';
 
@@ -31,7 +32,7 @@ export interface Route {
   raw: string;
 }
 
-const NAMES: RouteName[] = ['exams', 'input', 'review', 'marks', 'score', 'causes', 'anatomy', 'steps', 'retry', 'history', 'test'];
+const NAMES: RouteName[] = ['exams', 'input', 'review', 'marks', 'score', 'causes', 'anatomy', 'steps', 'retry', 'history', 'settings', 'test'];
 
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#/, '');
@@ -142,6 +143,22 @@ export function navigate(path: string, opts: { replace?: boolean } = {}): void {
   }
   // 브라우저의 hashchange 알림을 기다리지 않고 바로 화면을 바꾼다.
   setCurrent(target);
+}
+
+/** 설정 화면에 들어온 곳(작업 지시서 8 고침 3의 1-5 2번). 뒤로 가는 곳과 지금 탭을 정한다. */
+export type SettingsFrom = 'start' | 'history';
+
+/** 설정 화면의 주소. 기록 화면에서 들어오면 돌아갈 곳을 주소에 적는다(#/settings?from=history). */
+export function settingsPath(from: SettingsFrom = 'start'): string {
+  return from === 'history' ? '/settings?from=history' : '/settings';
+}
+
+/**
+ * 설정 화면에 들어온 곳. 주소에 from=history 가 있을 때만 기록 화면이고, 없거나 다른 값이면 시작 화면이다.
+ * 브라우저의 뒤로 가기 기록을 쓰지 않는다(주소를 바꿀 수 없는 환경과 설정 주소로 바로 연 경우에도 돌아갈 곳이 있다).
+ */
+export function settingsFrom(route: Route): SettingsFrom {
+  return route.query.get('from') === 'history' ? 'history' : 'start';
 }
 
 /** 주소의 input 값(keypad, rows). 해시 안이나 주소 뒤 어느 쪽에 적어도 읽는다. */

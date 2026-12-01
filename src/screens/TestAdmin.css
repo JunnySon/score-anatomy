@@ -7,12 +7,13 @@
   flex-direction: column;
   gap: var(--s2);
 }
+/* 입력 칸은 버튼, 키와 같은 모서리다(tokens.css 의 --r-btn). */
 .field__input {
   width: 100%;
   min-height: var(--touch);
   padding: var(--s2) var(--s3);
   border: 1px solid var(--outline);
-  border-radius: var(--r-chip);
+  border-radius: var(--r-btn);
   background: var(--surface);
   color: var(--text);
   font: inherit;

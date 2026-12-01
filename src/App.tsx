@@ -2,7 +2,7 @@ import { Component, useCallback, useEffect, useLayoutEffect, useRef, type ReactN
 import { Screen, ScreenShownContext } from './components/ui';
 import { typesReadyOf } from './exams/validate';
 import { findMissing } from './logic/scoring';
-import { href, inputModeFromUrl, useRoute, navigate, type Route } from './router';
+import { href, inputModeFromUrl, settingsFrom, useRoute, navigate, type Route } from './router';
 import { Anatomy } from './screens/Anatomy';
 import { Causes } from './screens/Causes';
 import { ExamSelect } from './screens/ExamSelect';
@@ -12,6 +12,7 @@ import { Marks } from './screens/Marks';
 import { Retry } from './screens/Retry';
 import { Review } from './screens/Review';
 import { Score } from './screens/Score';
+import { Settings } from './screens/Settings';
 import { Start } from './screens/Start';
 import { Steps } from './screens/Steps';
 import {
@@ -158,6 +159,9 @@ export function Routes({ route, screenKey }: { route: Route; screenKey: string }
       return <ExamSelect key={key} />;
     case 'history':
       return <History key={key} />;
+    case 'settings':
+      // 설정 화면은 지금 기록이 없어도 그린다(작업 지시서 8 고침 3의 1-5 2번). 들어온 곳은 주소의 from 으로 안다.
+      return <Settings key={key} from={settingsFrom(route)} />;
     case 'test': {
       const Admin = tools.TestAdmin;
       return Admin ? <Admin key={key} /> : <Redirect to="/" />;

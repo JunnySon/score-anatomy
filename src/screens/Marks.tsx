@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHowTo } from '../components/HowTo';
 import { Badge, Chip, Message, Screen, TopBar } from '../components/ui';
 import { GradeError } from '../logic/scoring';
 import { navigate } from '../router';
@@ -12,6 +13,7 @@ import type { TimeFeel } from '../types';
 export function Marks({ h }: { h: SessionHandle }) {
   const { exam, session } = h;
   const [msg, setMsg] = useState<string | null>(null);
+  const howTo = useHowTo();
   const mcItems = exam.items.filter((it) => it.kind === 'mc');
   const shortItems = exam.items.filter((it) => it.kind === 'short');
   const released = exam.answerReleased;
@@ -67,7 +69,19 @@ export function Marks({ h }: { h: SessionHandle }) {
 
   return (
     <Screen
-      top={<TopBar back={h.path('/review')} title={exam.title} />}
+      // 쓰는 법을 여는 버튼은 위쪽 줄에 둔다(작업 지시서 8 고침 3의 1-3). 위쪽 줄의 높이는 그대로라 칸 격자와 아래 띠가 움직이지 않는다.
+      top={
+        <TopBar
+          back={h.path('/review')}
+          title={exam.title}
+          right={
+            <button type="button" className="btn btn--text top__howto" data-testid="marks-howto" onClick={howTo.open}>
+              {S.guide.open}
+            </button>
+          }
+        />
+      }
+      layer={howTo.sheet}
       actions={actions}
       tabs="current"
       // "답 저장하기"가 같은 자리의 "기록 보기"로 바뀔 때, 연달아 누른 것이 새 버튼에 닿지 않게 한다.
@@ -75,7 +89,9 @@ export function Marks({ h }: { h: SessionHandle }) {
       // 넘겨받은 새 판(정답 공개)으로 같은 자리의 "답 저장하기"나 "기록 보기"가 "채점하기"로 바뀌면, 학생이 누르지 않았어도 잠깐 막는다.
       // 바뀌기 전 버튼을 보고 누른 것이 되돌릴 수 없는 채점이 되지 않게 한다(별도 검토 2차 P2). 이 화면에서 새 판으로 자리나 뜻이
       // 바뀌는 것은 정답 공개 여부뿐이라 그것만 본다. 다른 새 판에도 막으면 같은 칸을 빠르게 두 번 눌러 붙이는 찍음의 둘째 누름이 버려진다(2차 뒤 확인 X1).
-      shiftKey={released ? 'released' : 'unreleased'}
+      // 0.3.6: 위쪽 줄의 시험 이름이 두 줄까지 보이게 되어(쓰는 법 보기 옆), 글자를 키운 기기에서는 새 판의 이름이 바뀌어 줄 수가 달라지면
+      // 칸 격자가 내려가거나 올라간다. 그래서 시험 이름도 함께 본다. 이름만 고친 판은 드물어서 위의 찍음 둘째 누름(X1)에는 영향이 없다.
+      shiftKey={`${released ? 'released' : 'unreleased'}|${exam.title}`}
       // 맨 위에서는 단답형 칸이 아래 고정 띠에 가려지므로, 내용이 띠 밑으로 더 이어질 때 띠 위쪽에 옅은 그림자를 둔다(작업 지시서 3-1의 3-5).
       moreHint
     >
@@ -123,6 +139,17 @@ export function Marks({ h }: { h: SessionHandle }) {
             </button>
           );
         })}
+      </div>
+      {/* 범례를 칸과 같은 모양으로 둔다(작업 지시서 8 고침 3의 1-3). 아래 범례 문장이 같은 뜻을 전하므로 화면 낭독기에서는 뺀다. */}
+      <div className="mark-legend mt3" aria-hidden="true" data-testid="mark-legend">
+        <span className="mark-legend__item">
+          <span className="mark-chip mark-chip--doubt" />
+          <span className="sub">{S.marks.doubt}</span>
+        </span>
+        <span className="mark-legend__item">
+          <span className="mark-chip mark-chip--guess" />
+          <span className="sub">{S.marks.guess}</span>
+        </span>
       </div>
       <p className="sub mt2">{S.marks.legend}</p>
 

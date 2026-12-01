@@ -85,7 +85,7 @@ function RunCard({ row }: { row: RunExportRow }) {
 
   return (
     <li className="card" data-testid="run-card" data-participant={run.participant} data-mode={run.inputMode}>
-      <h3>{S_TEST.runTitle(run.participant, S_TEST.modes[run.inputMode], exam?.title ?? keyExam?.title ?? '')}</h3>
+      <h3 className="strong">{S_TEST.runTitle(run.participant, S_TEST.modes[run.inputMode], exam?.title ?? keyExam?.title ?? '')}</h3>
       {run.examId !== null && run.examId !== run.plannedExamId ? <p className="sub">{S_TEST.plannedMismatch}</p> : null}
       {run.examReselects > 0 ? (
         <p className="sub" data-testid="reselect-note">

@@ -37,7 +37,8 @@ xcodebuild -project ios/ScoreAnatomy.xcodeproj -scheme ScoreAnatomy -configurati
 | `ScoreAnatomyUITests` | 화면 테스트(XCUITest). 빠른 누름(FastTapTests), 3-2 되풀이 재기(HeldDoubleTapTests, 기록용), 받기 화면(RemoteFetchTests), 웹에서 고친 화면(WebFixScreenTests), Release 와 Debug 의 모양 비교(LookTests)도 여기 있어요 |
 | `scripts/verify.sh` | 자동 검증 전체. 결과는 docs/ios_검증결과.md |
 | `scripts/sync_version.py` | 앱 버전(project.yml 의 MARKETING_VERSION)을 웹 묶음의 버전(manifest.json 의 version)에 맞춰요. `--check` 는 견주기만 해요 |
-| `scripts/exam_key.py` | 빌드 단계가 불러요. exam-data/public-key.txt 를 앱에 넣고, Release 앱에 테스트 전용 키가 있으면 빌드를 실패시켜요 |
+| `scripts/exam_key.py` | 빌드 단계가 불러요. exam-data/public-key.txt 를 앱에 넣고, Release 앱에 테스트 전용 키가 있으면 빌드를 실패시켜요. Release 로 시험용 빌드(build-for-testing)를 할 때는 빌드 설정 `SA_KEY_SCAN_TEST_BUILD=YES` 를 줘요(verify.sh 가 줘요) |
+| `scripts/exam_key_test.py` | exam_key.py 의 검사 규칙 단위 테스트(빌드 없이). verify 19번이 빌드 단계와 같은 Xcode 의 python3 로 돌려요. 혼자 돌릴 때는 `xcrun python3 -B ios/scripts/exam_key_test.py` |
 | `scripts/exam_server.py` | 시험 자료 받기의 시험 서버(127.0.0.1, python3 표준 라이브러리만). 테스트 전용 발행물을 내주고 요청 머리글을 받아 적어요 |
 
 - Debug 빌드는 시험용 묶음(`Web/app-test`), Release 빌드는 배포용 묶음(`Web/app-release`)만 실어요. 고르는 곳은 `project.yml` 의 `EXCLUDED_SOURCE_FILE_NAMES` 예요.

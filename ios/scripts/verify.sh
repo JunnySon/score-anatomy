@@ -4,7 +4,7 @@
 #
 # 이 맥에 남기는 것: 빌드 산출물과 테스트 결과는 ios/build 에만 둔다(-derivedDataPath ios/build).
 # 결과(로그, 테스트 결과 묶음)는 실행마다 새로 만드는 ios/build/verify/run-날짜-시각.임의 에 두고, 앞선 실행의 것은 지우지 않는다.
-# SA_KEEP_DOC_CAPTURES=1 이면 문서 캡처(docs/screens-ios)를 바꾸지 않는다(없으면 이번 캡처로 바꾼다).
+# SA_KEEP_DOC_CAPTURES=1 이면 문서 캡처(docs/screens-ios)를 바꾸지 않는다(없거나 1 이 아니면 이번 캡처로 바꾼다).
 # 검증에 쓸 시뮬레이터는 이름이 "SA검증-" 으로 시작하게 새로 만들고, 끝나면(중간에 멈춰도) 지운다.
 # 원래 있던 시뮬레이터와 시스템 설정은 건드리지 않는다. 언어와 지역은 실행 인자로 준다(화면 테스트 쪽).
 # 시험 자료 받기 테스트에 쓰는 시험 서버(ios/scripts/exam_server.py)는 127.0.0.1 에서만 열고 끝나면(중간에 멈춰도) 끈다.
@@ -518,8 +518,7 @@ for config in Debug Release; do
 done
 
 # 22. 3-2 되풀이 재기의 이벤트 기록(사라진 경우, 채운 경우, 세 번 누름)을 docs 아래 글자 파일로.
-# 개발 중에 남긴 기록(docs/ios_누름기록/개발용-*)은 두고 verify 의 기록만 바꾼다.
-rm -rf "$REPO/$HELD_REL"
+# 이번 실행의 폴더(결과 폴더와 같은 이름)에만 쓴다. 앞선 실행의 폴더와 개발 중에 남긴 기록(docs/ios_누름기록/개발용-*)은 그대로 둔다.
 mkdir -p "$REPO/$HELD_REL"
 for run in held18 held26 main ios18; do
   cp "$OUT/runs/$run/held"/*.txt "$REPO/$HELD_REL/" 2>/dev/null || true

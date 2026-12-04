@@ -3,6 +3,8 @@
 # docs/ios_검증결과.md 를 쓴다. 저장소 어디에서 불러도 된다: ios/scripts/verify.sh
 #
 # 이 맥에 남기는 것: 빌드 산출물과 테스트 결과는 ios/build 에만 둔다(-derivedDataPath ios/build).
+# 결과(로그, 테스트 결과 묶음)는 실행마다 새로 만드는 ios/build/verify/run-날짜-시각.임의 에 두고, 앞선 실행의 것은 지우지 않는다.
+# SA_KEEP_DOC_CAPTURES=1 이면 문서 캡처(docs/screens-ios)를 바꾸지 않는다(없으면 이번 캡처로 바꾼다).
 # 검증에 쓸 시뮬레이터는 이름이 "SA검증-" 으로 시작하게 새로 만들고, 끝나면(중간에 멈춰도) 지운다.
 # 원래 있던 시뮬레이터와 시스템 설정은 건드리지 않는다. 언어와 지역은 실행 인자로 준다(화면 테스트 쪽).
 # 시험 자료 받기 테스트에 쓰는 시험 서버(ios/scripts/exam_server.py)는 127.0.0.1 에서만 열고 끝나면(중간에 멈춰도) 끈다.
@@ -121,15 +123,15 @@ run_ui() {
 
 CAPTURE_REL="docs/screens-ios"
 HELD_REL="docs/ios_누름기록/verify"
+# 이번 실행의 결과는 늘 새로 만드는 결과 폴더(ios/build/verify/run-날짜-시각.임의)에 쓰고, 누름 원본은 docs/ios_누름기록/verify
+# 아래의 같은 이름 폴더에 쓴다. 앞선 실행의 결과 폴더와 누름 원본 폴더는 지우지 않는다(인계 기록이 원본으로 가리키는 것이 있다.
+# 지울지는 사람이 정한다. docs/ios_결정기록.md 10장).
+mkdir -p "$OUT" || exit 2
+OUT=$(mktemp -d "$OUT/run-$(date +%Y%m%d-%H%M%S).XXXXXX") || exit 2
+HELD_REL="$HELD_REL/${OUT##*/}"
 if [ "${SA_KEEP_DOC_CAPTURES:-0}" = 1 ]; then
-  # 기존 문서 캡처와 앞서 실행한 사람의 결과를 보존하고 이번 결과끼리만 비교한다.
-  mkdir -p "$OUT" || exit 2
-  OUT=$(mktemp -d "$OUT/run-$(date +%Y%m%d-%H%M%S).XXXXXX") || exit 2
+  # 문서 캡처(docs/screens-ios)는 그대로 두고 이번 캡처는 결과 폴더의 screens-ios 에 모은다.
   CAPTURE_REL="${OUT#"$REPO"/}/screens-ios"
-  HELD_REL="$HELD_REL/${OUT##*/}"
-else
-  rm -rf "$OUT"
-  mkdir -p "$OUT"
 fi
 CREATED_LIST="$OUT/created-sims.txt"
 : > "$CREATED_LIST" || exit 2

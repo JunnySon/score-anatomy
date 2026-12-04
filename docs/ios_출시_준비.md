@@ -10,7 +10,7 @@
 
 - 0.3.4에서 출시 전에 고칠 입력 누락은 두 가지예요. iPhone 17 / iOS 26.4.1에서 3번 표시 칸을 419ms 간격으로 두 번 눌러도 “고민”이 남았고, 빈 답 키패드에서 3을 678ms, 67ms 간격으로 세 번 누르면 첫 문항에만 답이 저장됐어요. 두 경우 모두 손가락 click은 1회, 웹이 채운 click은 0회였어요. 전체 verify가 종료 코드 1이어서 PR #9는 열어 뒀어요. [두 동작의 재현 순서와 저장 원본](ios_확대_진단.md#iphone-17에서-입력이-빠진-두-경우)
 
-- 세 시뮬레이터에서 0.3.4의 두 손가락 확대는 1.72~1.75배였고, 표시 칸에서 스크롤하면 본문이 330~341px 움직이며 입력은 0회였어요. 9번 칸을 0.7초 누르면 0.3.3과 0.3.4 모두 “고민”이 한 번 들어가 저장됐고, 0.3.4의 진행자 화면은 자판으로 입력한 `P01`을 표시했어요. 두 버전을 합쳐 XCTest 15건이 통과했어요. 출시 전에는 실제 아이폰에서 첫 두 번 누름, 두 손가락 확대, 버튼 위 스크롤, 길게 누름, VoiceOver로 선택한 요소의 실행을 확인해요. [기기별 제스처 결과](ios_확대_진단.md#확대-스크롤-길게-누름과-진행자-글-입력), [실기기 확인표 29~33번](ios_실기기_확인표.md#2-확인표)
+- 세 시뮬레이터에서 0.3.4의 두 손가락 확대는 1.72배부터 1.75배까지였고, 표시 칸에서 스크롤하면 본문이 330px부터 341px까지 움직이며 입력은 0회였어요. 9번 칸을 0.7초 누르면 0.3.3과 0.3.4 모두 “고민”이 한 번 들어가 저장됐고, 0.3.4의 진행자 화면은 자판으로 입력한 `P01`을 표시했어요. 두 버전을 합쳐 XCTest 15건이 통과했어요. 출시 전에는 실제 아이폰에서 첫 두 번 누름, 두 손가락 확대, 버튼 위 스크롤, 길게 누름, VoiceOver로 선택한 요소의 실행을 확인해요. [기기별 제스처 결과](ios_확대_진단.md#확대-스크롤-길게-누름과-진행자-글-입력), [실기기 확인표 29번부터 33번까지](ios_실기기_확인표.md#2-확인표)
 
 - TestFlight 전: 유료 Apple Developer Program 회원이어야 TestFlight 를 쓸 수 있어요. 개인 등록은 거주 지역의 성년이어야 하고 한국의 성년은 만 19세라서, 개발자가 만 19세 미만이면 보호자 명의 등록 방법을 Apple 에 먼저 물어야 해요. https://developer.apple.com/programs/enroll/, https://www.law.go.kr/법령/민법/제4조 (확인: 2026-11-24)
 - TestFlight 전: 고등학생은 외부 테스터로 초대하고, 첫 빌드는 TestFlight App Review 를 받아요. 사용권 계약에 '앱이 주로 아동 대상이면 테스터가 성년인지 확인하라'는 조항이 있어서, 이 앱이 여기에 해당하는지 테스트 전에 Apple 에 확인해야 해요. https://developer.apple.com/support/terms/apple-developer-program-license-agreement/ (확인: 2026-11-24)
@@ -68,7 +68,7 @@
 
 ### Xcode 와 Mac
 
-- Xcode 26.4.1 은 iOS 26.4 SDK 를 포함하고, macOS Tahoe 26.2~26.x 에서 돌아가며, 배포 대상 iOS 15~26.4 를 지원해요. https://developer.apple.com/xcode/system-requirements (확인: 2026-11-24)
+- Xcode 26.4.1 은 iOS 26.4 SDK 를 포함하고, macOS Tahoe 26.2부터 26.x까지 돌아가며, 배포 대상 iOS 15부터 26.4까지를 지원해요. https://developer.apple.com/xcode/system-requirements (확인: 2026-11-24)
 - Xcode 27 은 iOS 27 SDK 를 포함하고 macOS Tahoe 26.6 이상이 필요해요. 배포 대상은 iOS 15~27 이고, 실기기 설치와 디버깅은 iOS 17 이상이에요. https://developer.apple.com/xcode/system-requirements (확인: 2026-11-24)
 - 같은 표의 최신은 Xcode 27.2(정식)와 Xcode 27.3 beta 2 이고, 26 계열의 최신은 Xcode 26.6(iOS 26.5 SDK)이에요. https://developer.apple.com/xcode/system-requirements (확인: 2026-11-24)
 - 2026년 9월 9일 뉴스는 macOS 26 이 Intel Mac 을 지원하는 마지막 버전이고 macOS 27 은 Apple silicon 전용이라고 적었어요. https://developer.apple.com/news/?id=k1mtkt1k (확인: 2026-11-24)
@@ -303,7 +303,7 @@
 ### Kids 카테고리가 아닌 이유
 
 - 'Age Categories and Override'에서 Made for Kids, Override to Higher Age Rating, Not Applicable 중 하나를 골라요. Made for Kids 는 계산 등급이 4+ 또는 9+ 인 경우에만 고를 수 있고, 승인 뒤에는 바꿀 수 없으며, 이후 모든 업데이트가 Kids 가이드라인을 따라야 해요. https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating (확인: 2026-11-24)
-- Kids 카테고리는 11세 이하 어린이를 위해 특별히 설계된 앱용이고, 5세 이하, 6~8세, 9~11세 중 하나에 넣어요. https://developer.apple.com/app-store/categories/ (확인: 2026-11-24)
+- Kids 카테고리는 11세 이하 어린이를 위해 특별히 설계된 앱용이고, 5세 이하, 6세부터 8세까지, 9세부터 11세까지 중 하나에 넣어요. https://developer.apple.com/app-store/categories/ (확인: 2026-11-24)
 - 추론: 고등학생 대상 앱은 Kids 대상 연령이 아니므로 Made for Kids 가 아니라 Not Applicable 이 맞아요. https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating (확인: 2026-11-24)
 - Kids 카테고리가 아닌 앱은 이름, 부제, 아이콘, 스크린샷, 설명에 주 사용자가 아동임을 암시하는 말('For Kids', 'For Children' 등)을 쓸 수 없어요. https://developer.apple.com/app-store/review/guidelines/ (확인: 2026-11-24)
 
@@ -420,7 +420,7 @@
 ### 정답이 나오는 곳과 시점
 
 - 수능 문제지와 정답표는 시험 당일 교시마다 시험이 끝나는 시점(중증 시각장애 수험생 기준)에 공개돼요. 이의신청은 평가원 홈페이지 전용 게시판으로만 받고, 심사한 뒤 정답을 확정 발표해요. https://www.suneung.re.kr/boardCnts/fileDown.do?fileSeq=d752e093523e565f856944085b40db1e (확인: 2026-11-24)
-- 2027학년도 수능(2026년 11월 19일 시행)은 이의신청 11월 19일~23일 18시, 심사 11월 24일~12월 1일, 정답 확정 발표 12월 1일 17시, 성적 통보 12월 11일 예정이에요. 오늘(11월 24일)은 심사 기간이라 정답이 아직 확정 전이에요. https://www.suneung.re.kr/boardCnts/fileDown.do?fileSeq=d752e093523e565f856944085b40db1e (확인: 2026-11-24)
+- 2027학년도 수능(2026년 11월 19일 시행)은 이의신청 11월 19일부터 23일 18시까지, 심사 11월 24일부터 12월 1일까지, 정답 확정 발표 12월 1일 17시, 성적 통보 12월 11일 예정이에요. 오늘(11월 24일)은 심사 기간이라 정답이 아직 확정 전이에요. https://www.suneung.re.kr/boardCnts/fileDown.do?fileSeq=d752e093523e565f856944085b40db1e (확인: 2026-11-24)
 - 2026년 11월 24일 기준 기출문제 게시판에 2027학년도 수능 게시물은 0건이에요. 2026학년도분은 시험 4일 뒤인 2025년 11월 17일에 올라왔어요. https://www.suneung.re.kr/main.do?s=suneung (확인: 2026-11-24)
 - 평가원 모의평가도 정답(가안), 이의신청, 심사, 확정 순서예요. 2027학년도 9월 모의평가는 9월 2일 가안, 9월 5일 18시까지 이의신청, 9월 15일 확정이었고, 심사 대상 68문항 모두 이상 없음이었어요. https://www.suneung.re.kr/boardCnts/fileDown.do?fileSeq=7db01be0a86f976a1bbf7252bc610e95 (확인: 2026-11-24)
 - 서울특별시교육청 학력평가자료실은 전국연합학력평가의 정답 및 해설(정답표 포함)을 모든 과목이 끝난 오후 6시 이후 올려요. 기출문제는 EBSi, 6월과 9월 모의평가는 평가원 홈페이지에서 보라고 안내해요. https://www.sen.go.kr/user/bbs/BD_selectBbsList.do?q_bbsSn=1036 (확인: 2026-11-24)
@@ -430,7 +430,7 @@
 
 ### 정답표의 모양
 
-- 평가원 수능 정답표 PDF 는 문항번호, 정답, 배점 열의 표예요. 2026학년도 수학은 홀수형과 짝수형 정답표가 따로 있고 공통 7번, 8번의 정답이 문형마다 달라요. 공통은 1~22번, 선택(확률과 통계, 미적분, 기하)은 23~30번이에요. https://www.suneung.re.kr/boardCnts/fileDown.do?fileSeq=970fb683af8df94b36d29efe00741532 (확인: 2026-11-24)
+- 평가원 수능 정답표 PDF 는 문항번호, 정답, 배점 열의 표예요. 2026학년도 수학은 홀수형과 짝수형 정답표가 따로 있고 공통 7번, 8번의 정답이 문형마다 달라요. 공통은 1번부터 22번까지, 선택(확률과 통계, 미적분, 기하)은 23번부터 30번까지예요. https://www.suneung.re.kr/boardCnts/fileDown.do?fileSeq=970fb683af8df94b36d29efe00741532 (확인: 2026-11-24)
 - 홀수형과 짝수형 2개 문형은 국어, 수학, 영어, 한국사이고, 탐구와 제2외국어/한문은 단일 문형이에요. https://www.goe.go.kr/resource/goe/na/bbs_2675/2026/07/bac64b95-ce7b-467c-9295-8c7913876356.pdf (확인: 2026-11-24)
 - 2027학년도 9월 모의평가 수학 정답표는 홀짝 구분이 없는 1쪽 표였어요. https://www.suneung.re.kr/boardCnts/fileDown.do?fileSeq=4261f4b4b9f510e5468295e6e4db0ec6 (확인: 2026-11-24)
 - 고1, 고2 학력평가는 국어, 수학, 탐구에 선택과목이 없고 고2 탐구에 통합사회, 통합과학이 나와서 고3 시험과 구조가 달라요. https://enews.sen.go.kr/news/view.do?bbsSn=190882&step1=3&step2=1 (확인: 2026-11-24)

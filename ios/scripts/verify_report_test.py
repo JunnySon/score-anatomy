@@ -248,6 +248,31 @@ class NoStrikeLinesTest(unittest.TestCase):
         self.check(["", "| a |", "| --- |", "|", "| `a | `p~q~r` |", ""],
                    ["", "| a |", "| --- |", "|", "| `a | `p\\~q\\~r` |", ""])
 
+    def test_table_cells_counts_like_github(self):
+        # 마지막 | 뒤의 빈칸, 탭, \v, \f 는 칸이 아니고, U+00A0 과 U+3000 은 글자라서 칸이다(이 맥의 cmark-gfm 과 같다).
+        for line, cells in (("|", 0), ("| \t", 0), ("|" + chr(11) + chr(12), 0), ("||", 1), ("| |", 1), ("| a |", 1),
+                            ("| a | b", 2), ("| a \\| b |", 1), ("| a \\\\| b |", 1), ("| a |" + chr(0xA0), 2),
+                            ("| a |" + chr(0x3000), 2)):
+            self.assertEqual(vr.table_cells(line), cells, repr(line))
+
+    def test_table_ends_at_github_size_limits(self):
+        # GitHub 은 칸이 65535개 이상인 줄에서, 또는 머리 줄보다 칸이 적은 줄에 채운 빈 칸이 0x80000 개를 넘은 뒤의 줄에서 표를
+        # 끝내고 그 줄부터 문단으로 읽는다(머리 줄이 65535칸이면 표가 아니다). 그런 줄을 칸마다 막으면 앞 칸의 백틱이 감싼
+        # 백틱과 짝을 이뤄 취소선이 되므로 all_escaped 로 막는다. 한도 바로 안쪽의 줄은 칸마다 막는다. 4097칸 머리 줄 뒤의 한 칸
+        # 줄은 4096칸씩 채워 128줄째에 꼭 0x80000 이 되고, 머리 줄보다 칸이 많은 줄은 채운 수를 줄이지 않는다.
+        last = "| `p | b~c d~e |"
+        wide = ["", "|" + " a |" * 4097, "|" + " --- |" * 4097]
+        for lines, inside in ((["", "| a | b |", "| --- | --- |", "|" + " x |" * 65534], True),
+                              (["", "| a | b |", "| --- | --- |", "|" + " x |" * 65535], False),
+                              (["", "|" + " a |" * 65534, "|" + " --- |" * 65534], True),
+                              (["", "|" + " a |" * 65535, "|" + " --- |" * 65535], False),
+                              (wide + ["| x |"] * 128, True), (wide + ["| x |"] * 129, False),
+                              (wide + ["|" + " x |" * 8194] + ["| x |"] * 129, False)):
+            out = vr.no_strike_lines(lines + [last, ""])
+            self.assertEqual(out[-2], "| `p | `b~c` `d~e` |" if inside else "| `p | b\\~c d\\~e |", (len(lines), inside))
+            if CMARK:
+                self.assertNotIn("<del>", gfm("\n".join(out) + "\n"), (len(lines), inside))
+
     def test_header_needs_closing_pipe(self):
         # 머리 줄이 막히지 않은 | 로 끝나지 않으면 GitHub 이 세는 칸 수가 하나 늘어 나눔 줄과 맞지 않을 수 있다.
         for head in ("| a | b", "| a | b \\|"):

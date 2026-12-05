@@ -1187,6 +1187,10 @@ MARKUP_IN_WORD = re.compile(r"[\\*_&]")
 AUTOLINK_CLOSER = re.compile(r"[`|)\]\"']")
 # 표 줄의 칸 나눔(GitHub 은 앞에 백슬래시가 있는 세로 막대에서는 나누지 않는다).
 TABLE_PIPE = re.compile(r"(?<!\\)\|")
+# GitHub(cmark-gfm)의 표 한도. 칸이 TABLE_MAX_CELLS 개 이상인 줄은 표 줄이 아니고, 한 표에서 머리 줄보다 칸이 적은 줄에 채워
+# 넣은 빈 칸이 TABLE_MAX_FILLED 개를 넘으면 그 뒤 줄은 표 줄로 받지 않는다(이 맥의 cmark-gfm 으로 경계 양쪽을 그려 확인했다).
+TABLE_MAX_CELLS = 65535
+TABLE_MAX_FILLED = 0x80000
 
 
 def span(a, b, unit=""):
@@ -1203,22 +1207,38 @@ def md_code(text):
     return fence + text + fence
 
 
+def table_cells(line):
+    """| 로 시작하는 줄을 GitHub 이 표 줄로 읽을 때의 칸 수(0 이면 표 줄이 아니다). 맨 앞 | 뒤로는 막히지 않은 | 마다 칸이
+    하나 끝나고, 마지막 | 뒤에 빈칸, 탭, \\v, \\f(와 줄바꿈 글자)가 아닌 글자가 있으면 칸이 하나 더 있다."""
+    parts = TABLE_PIPE.split(line)
+    return len(parts) - 2 + bool(parts[-1].strip(" \t\v\f\r\n"))
+
+
 def table_lines(lines):
     """GitHub 이 표로 읽는 줄 가운데 render 의 표 꼴인 줄 번호(GitHub 표 줄의 일부). 빈 줄(또는 맨 앞) 뒤에서 | 로 시작해
     막히지 않은 | 로 끝나는 머리 줄, 칸 수가 같은 나눔 줄(| --- | --- | 꼴), 그 뒤로 이어지는 | 로 시작하는 줄들이다. GitHub 은
-    칸이 없는 | 한 글자 줄에서 표를 끝낸다. 머리 줄의 칸 수는 앞뒤 세로 막대를 빼고 세므로 두 끝이 모두 막히지 않은 | 인 머리
-    줄만 본다(TABLE_PIPE 처럼 GitHub 도 백슬래시가 앞에 있는 | 는 모두 칸 나눔이 아닌 글자로 본다). render 의 표는 모두 이
-    꼴이다. GitHub 은 빈 줄 없이 온 머리 줄, 닫히지 않은 머리 줄이나 나눔 줄, | 로 시작하지 않는 머리 줄과 나눔 줄, 앞에 빈칸이
-    있는 줄, 인용이나 목록 안의 표 따위도 표로 읽고, | 로 시작하지 않는 줄도 표 줄로 이어 읽는다. 여기서 고르지 않는 그런 줄은
-    no_strike_lines 가 앞 줄에 이어진 줄이나 표인지 알 수 없는 | 줄로 보고 all_escaped 로 막는다. 자료가 연 울타리 코드 안의
-    줄은 GitHub 에서 표가 아니어도 고를 수 있다(no_strike_lines 의 울타리 코드 설명과 같다)."""
+    칸이 없는 줄(| 뒤에 빈칸만 있는 줄)에서 표를 끝내고, 표 한도(TABLE_MAX_CELLS, TABLE_MAX_FILLED)에 걸린 줄에서도 끝내며,
+    머리 줄이 한도에 걸리면 표가 아니다. 칸 수는 table_cells 로 센다. 머리 줄의 칸 수는 앞뒤 세로 막대를 빼고 세므로 두 끝이
+    모두 막히지 않은 | 인 머리 줄만 본다(TABLE_PIPE 처럼 GitHub 도 백슬래시가 앞에 있는 | 는 모두 칸 나눔이 아닌 글자로 본다).
+    render 의 표는 모두 이 꼴이다. GitHub 은 빈 줄 없이 온 머리 줄, 닫히지 않은 머리 줄이나 나눔 줄, | 로 시작하지 않는 머리
+    줄과 나눔 줄, 앞에 빈칸이 있는 줄, 인용이나 목록 안의 표 따위도 표로 읽고, | 로 시작하지 않는 줄도 표 줄로 이어 읽는다.
+    여기서 고르지 않는 그런 줄은 no_strike_lines 가 앞 줄에 이어진 줄이나 표인지 알 수 없는 | 줄로 보고 all_escaped 로 막는다.
+    자료가 연 울타리 코드 안의 줄은 GitHub 에서 표가 아니어도 고를 수 있다(no_strike_lines 의 울타리 코드 설명과 같다)."""
     found, k = set(), 0
     while k < len(lines):
         head = lines[k].rstrip()
         if (head.startswith("|") and head.endswith("|") and not head.endswith("\\|") and len(head) > 1
                 and (k == 0 or not lines[k - 1].strip()) and k + 1 < len(lines) and TABLE_DELIM.match(lines[k + 1])
-                and len(TABLE_PIPE.split(lines[k].strip())) == len(TABLE_PIPE.split(lines[k + 1].strip()))):
-            while k < len(lines) and lines[k].startswith("|") and lines[k].strip() != "|":
+                and len(TABLE_PIPE.split(lines[k].strip())) == len(TABLE_PIPE.split(lines[k + 1].strip()))
+                and table_cells(head) < TABLE_MAX_CELLS):
+            width, filled = table_cells(head), 0
+            found.update((k, k + 1))
+            k += 2
+            while k < len(lines) and lines[k].startswith("|") and filled <= TABLE_MAX_FILLED:
+                cells = table_cells(lines[k])
+                if not 0 < cells < TABLE_MAX_CELLS:
+                    break
+                filled += max(0, width - cells)
                 found.add(k)
                 k += 1
         else:

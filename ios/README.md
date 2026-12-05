@@ -50,13 +50,21 @@ xcodebuild -project ios/ScoreAnatomy.xcodeproj -scheme ScoreAnatomy -configurati
 ## 3. 테스트와 검증
 
 ```bash
+SA_KEEP_DOC_CAPTURES=1 caffeinate -dims ios/scripts/verify.sh
+```
+
+문서 캡처(`docs/screens-ios`)까지 이번 캡처로 바꿀 때만 변수 없이 돌려요(아래 캡처 항목).
+
+```bash
 caffeinate -dims ios/scripts/verify.sh
 ```
 
 - 시뮬레이터를 새로 만들어(이름이 `SA검증-` 으로 시작) 빌드, 단위 테스트, 화면 테스트, 정적 검사, 캡처를 모두 돌리고 끝나면 그 시뮬레이터를 지워요. 시험 서버도 켰다가 꺼요. 걸린 시간은 docs/ios_검증결과.md 의 실행 시각에 적혀요.
 - 도는 동안 맥이 잠들면 화면 테스트가 멈춰 실패해요. 전원 어댑터를 꽂고 덮개를 연 채로, 위처럼 `caffeinate` 로 감싸 돌려요. 끝난 뒤 `pmset -g log | grep -E "Sleep|Wake"` 로 실행 시각 사이에 잠든 기록이 없는지 봐요(덮개가 닫히면 caffeinate 가 있어도 잠들어요).
 - 시작할 때 앱 버전이 웹 묶음 버전과 다르면 아무것도 돌리지 않고 멈춰요(5장).
-- 결과는 [docs/ios_검증결과.md](../docs/ios_검증결과.md), 캡처는 `docs/screens-ios`, 3-2 되풀이 재기의 이벤트 기록은 `docs/ios_누름기록`, 로그와 테스트 결과 묶음은 `ios/build/verify` 에 남아요(커밋하지 않음).
+- 결과는 [docs/ios_검증결과.md](../docs/ios_검증결과.md) 에 써요. 로그와 테스트 결과 묶음은 실행마다 새로 만드는 결과 폴더 `ios/build/verify/run-날짜-시각.임의`(예: `run-20261205-012443.HG8yoy`, 커밋하지 않음)에, 누름 원본(3-2 되풀이 재기의 이벤트 기록과 작업 지시서 5의 3-1 첫 누름 기록)은 이름이 같은 `docs/ios_누름기록/verify/run-날짜-시각.임의` 에 남아요. 결과 폴더의 경로는 시작할 때 `결과 폴더:` 줄에 나와요.
+- 앞선 실행의 결과 폴더와 누름 원본 폴더는 어느 쪽으로 돌려도 지우지 않아요. 진행기록의 인계 기록이 원본으로 가리키는 폴더가 있어서, 지울 때는 사람이 인계 기록을 보고 골라 지워요. 결과 폴더는 한 번에 수백 MB까지 돼요([결정기록 10장](../docs/ios_결정기록.md#10-verify-의-결과-폴더-보존2026-12-05)).
+- 캡처. `SA_KEEP_DOC_CAPTURES=1` 이면 문서 캡처는 그대로 두고 이번 캡처를 결과 폴더의 `screens-ios` 에 모아요. PR 을 병합하기 전의 검증처럼 문서 캡처를 바꾸지 않을 때는 이렇게 돌려요. 변수가 없거나 값이 1 이 아니면 `docs/screens-ios` 를 통째로 지우고 이번 캡처로 다시 써요. verify 가 만들지 않는 `docs/screens-ios/zoom`(docs/ios_화면비교.md 가 가리킴)도 지워지니, 커밋하기 전에 `git status` 로 봐요.
 - Xcode 에서 테스트만 돌릴 때는 Command + U 예요. 화면 테스트는 DEBUG 전용 실행 인자로 기록 폴더를 따로 쓰고 탐침을 켜요(`ScoreAnatomy/Debug/DebugOptions.swift`). 빠른 누름 테스트는 `-SAEventLog` 로 웹이 받은 이벤트를 적어요. 받기 테스트는 시험 서버가 있어야 해서 verify.sh 밖에서는 건너뛰어요(verify 에서는 건너뜀이 0이어야 해요).
 - 간격을 정한 누름(TouchSynth)은 XCUITest 안의 비공개 장치를 써요. 이 맥(Xcode 26.4.1)에서는 누름 시작 사이를 0.07초 남짓(아주 빠른 두 번 누름)과 0.28초 이상으로만 만들 수 있었어요(`ScoreAnatomyUITests/Support/TouchSynth.swift` 의 설명).
 - 주의: 저장소가 맥의 데스크톱 폴더 안에 있으면 Xcode 26.4 의 XCTest 가 테스트 실패를 기록하다 멈춰요(실패 메시지 없이 시간 초과). 실패 위치를 찾으려고 빌드 중간 파일(ios/build 아래 .o)을 열다 막혀요. verify.sh 는 테스트 빌드에만 링커 설정 `-Wl,-S`(디버그 맵 빼기)를 덧붙여 피해요. 같은 까닭(데스크톱 폴더의 개인정보 보호)으로 단위 테스트를 돌리는 앱은 저장소의 파일을 읽지 못해서, verify.sh 가 테스트 전용 발행물을 데스크톱 밖 임시 폴더에 복사해 넘겨요. Xcode 에서 직접 테스트를 돌리다 멈추면 저장소를 데스크톱 밖(예: 홈 폴더 아래 Developer)으로 옮기거나 verify.sh 를 써요. 한글이 든 경로 자체는 문제가 아니었어요.
@@ -96,7 +104,7 @@ SA_BUNDLE_ID = com.내이름.scoreanatomy
    견주기만 할 때는 `ios/scripts/sync_version.py --check` 예요. verify.sh 도 시작할 때 이것으로 견주고, 다르면 멈춰요. 단위 테스트도 앱의 버전이 manifest 와 같은지 봐요.
 3. 다리 규격 번호를 봐요. `ScoreAnatomy/Bridge/BridgeSpec.swift` 의 `version` 이 manifest.json 의 `bridge`(묶음이 돌아가는 가장 낮은 규격) 이상, `bridgeMax`(웹이 아는 가장 높은 규격, 없으면 `bridge`) 이하여야 해요(docs/앱_다리_규격.md 7-2, 단위 테스트가 봐요). 그 사이가 아니면 다리 규격이 바뀐 것이라 docs/앱_다리_규격.md 를 읽고 껍데기도 함께 고쳐요. 지금 묶음은 bridge 1, bridgeMax 2 이고 껍데기는 2예요.
 4. 같은 버전 번호로 내용이 바뀔 수 있었어요(0.3.1 은 웹 PR 두 개에서 내용이 달랐어요). 그래서 묶음은 버전이 아니라 manifest 의 `commit` 과 SHA-256 으로 가려내요. 단위 테스트가 앱 안의 묶음과 manifest 의 SHA-256 을 견주고, verify 결과 문서 첫머리에 커밋과 SHA-256 앞자리가 적혀요.
-5. `caffeinate -dims ios/scripts/verify.sh` 로 모두 통과하는지 봐요(3장).
+5. `SA_KEEP_DOC_CAPTURES=1 caffeinate -dims ios/scripts/verify.sh` 로 모두 통과하는지 봐요(3장). 문서 캡처까지 새 묶음의 화면으로 바꿀 때는 변수 없이 돌려요.
 6. 화면 문구가 바뀌어 화면 테스트가 깨지면, 바뀐 글자를 docs/결정기록.md 와 웹 소스(src/strings.ts 등)에서 확인한 뒤 테스트의 글자를 맞춰요. 테스트를 느슨하게(찾는 글자를 줄이거나 확인을 빼게) 바꾸지 않아요.
 7. 앱 버전 맞춤은 따로 커밋해요(예: "앱 버전을 웹 묶음 0.3.2 에 맞춤").
 
@@ -135,7 +143,7 @@ SA_BUNDLE_ID = com.내이름.scoreanatomy
 
 ### 넣은 뒤
 
-1. `caffeinate -dims ios/scripts/verify.sh` 를 돌려요. 21번(출시 준비)에 아직 없는 것이 적혀요.
+1. `SA_KEEP_DOC_CAPTURES=1 caffeinate -dims ios/scripts/verify.sh` 를 돌려요(3장). 21번(출시 준비)에 아직 없는 것이 적혀요.
 2. 실제 아이폰에서 받기를 확인해요(docs/ios_실기기_확인표.md 의 시험 자료 받기 항목).
 
 ### 개발할 때 시험 서버로 받아 보기

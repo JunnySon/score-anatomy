@@ -1066,7 +1066,7 @@ def cmd_render(out_dir, doc_path):
     for r in held:
         ends = "; ".join(f"{k} {v}번" for k, v in sorted((r.get("endStates") or {}).items()))
         wrong_end = "해당 없음" if r.get("slug") in ("marks", "key", "anatomy") else r.get("wrongEnd", "확인하지 못함")
-        lines.append(f"| {r.get('os')} | {esc(r.get('target'))} | {r.get('trials')} | {r.get('lost')}({r.get('dblclickWhileHeld')}) | {r.get('filled')}({r.get('heldFilled')}) | {r.get('lostNotFilled')} | {r.get('lateDropped')} | {r.get('over')} | {r.get('zoom')} | {wrong_end} | {r.get('gapMin')}부터 {r.get('gapMax')}까지 | {r.get('liftToClickMax')}({r.get('liftToClickOver20')}) | {esc(ends)[:400]} |")
+        lines.append(f"| {r.get('os')} | {esc(r.get('target'))} | {r.get('trials')} | {r.get('lost')}({r.get('dblclickWhileHeld')}) | {r.get('filled')}({r.get('heldFilled')}) | {r.get('lostNotFilled')} | {r.get('lateDropped')} | {r.get('over')} | {r.get('zoom')} | {wrong_end} | {span(r.get('gapMin'), r.get('gapMax'))} | {r.get('liftToClickMax')}({r.get('liftToClickOver20')}) | {esc(ends)[:400]} |")
     # 전체 요약 전에 멈춘 경우도 저장된 파일과 시도별 측정에서 확인할 수 있다.
     complete = {(r.get("device"), r.get("slug")) for r in held}
     names = {"marks": "표시 칸 두 번", "key": "답 키 두 번", "anatomy": "점수 해부 두 번", "triple": "표시 칸 세 번",
@@ -1147,7 +1147,15 @@ def esc(text):
 # 코드 표기(백틱 사이). 여는 백틱과 닫는 백틱의 수가 같아야 한다(CommonMark).
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # 물결표가 든 낱말(빈칸, 백틱, 따옴표, 괄호, 쉼표, 쌍반점, 세로 막대에서 끊는다).
-TILDE_WORD = re.compile(r"[^\s`'\"()\[\]{}<>,;|]*~[^\s`'\"()\[\]{}<>,;|]*")
+# 낱말의 첫 글자에서만 맞춰 보므로 아주 긴 낱말도 한 번만 훑는다.
+TILDE_WORD = re.compile(r"(?<![^\s`'\"()\[\]{}<>,;|])[^\s`'\"()\[\]{}<>,;|~]*~[^\s`'\"()\[\]{}<>,;|]*")
+# 앞에 백슬래시가 없거나 짝수 개인 물결표(백슬래시가 홀수 개면 이미 막혀 있다).
+OPEN_TILDE = re.compile(r"(?<!\\)((?:\\\\)*)~")
+
+
+def span(a, b, unit=""):
+    """범위를 "A부터 B까지"로 쓴다(맨 물결표 둘은 GitHub 에서 취소선이 된다). 두 끝이 같으면 하나만 쓴다."""
+    return f"{a}{unit}" if a == b else f"{a}{unit}부터 {b}{unit}까지"
 
 
 def md_code(text):
@@ -1162,21 +1170,31 @@ def md_code(text):
 def no_strike(line):
     """GitHub 은 한 문단이나 표 칸에 맨 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
     코드 표기 밖에 남은 물결표(자료에서 온 글)는 그 낱말을 코드 표기로 감싼다.
-    짝 없는 백틱이 있거나 낱말이 코드 표기에 붙어 있으면 감싼 백틱이 엉키므로, 그 줄은 물결표 앞에 백슬래시를 둔다."""
+    표 줄은 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다(자료의 세로 막대는 esc 가 바꿔 둔다)."""
     if "~" not in line:
         return line
+    if line.lstrip().startswith("|"):
+        return "|".join(no_strike_text(cell) for cell in line.split("|"))
+    return no_strike_text(line)
+
+
+def no_strike_text(text):
+    """문단 한 줄이나 표 칸 하나. 짝 없는 백틱이 있거나 낱말이 코드 표기에 붙어 있으면 감싼 백틱이 엉키므로,
+    그때는 코드 표기로 감싸지 않고 물결표 앞에 백슬래시를 둔다."""
+    if "~" not in text:
+        return text
     pieces, last = [], 0
-    for m in CODE_SPAN.finditer(line):
-        pieces += [line[last:m.start()], m.group(0)]
+    for m in CODE_SPAN.finditer(text):
+        pieces += [text[last:m.start()], m.group(0)]
         last = m.end()
-    pieces.append(line[last:])
+    pieces.append(text[last:])
     plain = pieces[0::2]
     tangled = any("`" in p for p in plain) or any(
         (i > 0 and m.start() == 0) or (i < len(plain) - 1 and m.end() == len(p))
         for i, p in enumerate(plain) for m in TILDE_WORD.finditer(p))
 
     def fix(m):
-        return m.group(0).replace("~", "\\~") if tangled else md_code(m.group(0))
+        return OPEN_TILDE.sub(r"\1\\~", m.group(0)) if tangled else md_code(m.group(0))
     pieces[0::2] = [TILDE_WORD.sub(fix, p) for p in plain]
     return "".join(pieces)
 
@@ -1205,7 +1223,8 @@ def rhythm_numbers(rows):
     for r in pick(rows, "rhythm"):
         gaps = r.get("gaps") or []
         if gaps:
-            text = f"{names.get(r.get('case'), r.get('case'))}: 실제 간격 {min(gaps):.2f}초부터 {max(gaps):.2f}초까지, 채운 누름 {len(r.get('madeClicks') or [])}개"
+            lo, hi = f"{min(gaps):.2f}", f"{max(gaps):.2f}"
+            text = f"{names.get(r.get('case'), r.get('case'))}: 실제 간격 {span(lo, hi, '초')}, 채운 누름 {len(r.get('madeClicks') or [])}개"
             if r.get("case") == "marks-double" and r.get("firstClickAfterTouchEndMs") is not None:
                 text += f"(첫 click 은 손을 뗀 뒤 {r.get('firstClickAfterTouchEndMs'):.0f}ms 에 옴. 참고: 손을 떼고 곧바로 다시 누르는 XCUITest doubleTap 은 '{r.get('fastDoubleTapLabel', '')}', 이벤트 {', '.join(r.get('fastDoubleTapEvents', []))})"
             parts.append(text)

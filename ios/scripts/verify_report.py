@@ -12,7 +12,7 @@
   render <결과 폴더> <문서 경로>             docs/ios_검증결과.md 쓰기
 
 작업 지시서 4(2부)에서 더한 것: 받는 쪽(ios/ScoreAnatomy/Remote) 검사. 껍데기가 통신하는 곳은 ReleaseFetcher.swift 한 파일뿐이어야 하고,
-Release 앱에 테스트 전용 키와 App Transport Security 예외가 없어야 한다(17~22번).
+Release 앱에 테스트 전용 키와 App Transport Security 예외가 없어야 한다(17번부터 22번까지).
 """
 from collections import Counter
 import hashlib
@@ -753,7 +753,7 @@ def cmd_render(out_dir, doc_path):
         return [t for t in (tests if tests is not None else main_tests) if t["suite"] == name]
 
     flow = suite("FlowTests")
-    add(3, "화면 흐름(예시 시험 A, iPhone 17)", "통과" if all_passed(flow, 1) else "실패", fmt_tests(flow) + flow_numbers(rows), "1개 통과(78점, 7점, 8점, 3~7점, 약 75점, 6~10점, 3등급 문구, 계단 3개와 카드 표기 확인)")
+    add(3, "화면 흐름(예시 시험 A, iPhone 17)", "통과" if all_passed(flow, 1) else "실패", fmt_tests(flow) + flow_numbers(rows), "1개 통과(78점, 7점, 8점, `3~7점`, 약 75점, `6~10점`, 3등급 문구, 계단 3개와 카드 표기 확인)")
 
     restart = suite("RestartTests")
     add(4, "다시 켜기", "통과" if all_passed(restart, 2) else "실패", fmt_tests(restart) + restart_numbers(rows), "2개 통과(12번까지 이어서 보기, 채점 기록 유지)")
@@ -804,8 +804,8 @@ def cmd_render(out_dir, doc_path):
     if env.get("ios18Runtime"):
         min_ok = str(env.get("unit18Exit")) == "0" and all_passed(unit18_tests, 92) and all_passed(suite("FlowTests", ref), 1) and all_passed(suite("RestartTests", ref), 2) and all_passed(suite("FastTapTests", ref), 16) and all_passed(suite("RemoteFetchTests", ref), 5)
         add(10, "최소 버전(iOS 18)", "통과" if min_ok else "실패",
-            f"iOS {env.get('ios18Runtime')}(iPhone 16): 단위 {fmt_tests(unit18_tests)}, 흐름 {fmt_tests(suite('FlowTests', ref))}, 다시 켜기 {fmt_tests(suite('RestartTests', ref))}, 빠른 누름 {fmt_tests(suite('FastTapTests', ref))}, 받기 화면 {fmt_tests(suite('RemoteFetchTests', ref))}. iOS 18.0~18.3: 이 맥에 런타임이 없어 확인하지 못함",
-            "이 맥의 iOS 18 런타임에서 흐름 1, 다시 켜기 2, 빠른 누름 16, 받기 화면 5개 통과(18.0~18.3 은 확인하지 못함으로 적음)")
+            f"iOS {env.get('ios18Runtime')}(iPhone 16): 단위 {fmt_tests(unit18_tests)}, 흐름 {fmt_tests(suite('FlowTests', ref))}, 다시 켜기 {fmt_tests(suite('RestartTests', ref))}, 빠른 누름 {fmt_tests(suite('FastTapTests', ref))}, 받기 화면 {fmt_tests(suite('RemoteFetchTests', ref))}. iOS 18.0부터 18.3까지: 이 맥에 런타임이 없어 확인하지 못함",
+            "이 맥의 iOS 18 런타임에서 흐름 1, 다시 켜기 2, 빠른 누름 16, 받기 화면 5개 통과(18.0부터 18.3까지는 확인하지 못함으로 적음)")
     else:
         add(10, "최소 버전(iOS 18)", "확인하지 못함", "iOS 18 런타임이 이 맥에 없다.", "이 맥의 iOS 18 런타임에서 흐름, 다시 켜기, 빠른 누름, 받기 화면 통과")
 
@@ -878,7 +878,7 @@ def cmd_render(out_dir, doc_path):
     header_text = ", ".join(f"{h[0]}: {h[1]}" for h in unit_headers.get("headers", [])) or "기록 없음"
     add(17, "추가: 받는 쪽 단위 테스트(3-3)", "통과" if units_ok and same_remote and all_passed(remote_unit, 50) and all_passed(remote_unit18, 50) else "실패",
         f"iOS {env.get('mainRuntime')} {fmt_tests(remote_unit)}({per_suite}), iOS {env.get('ios18Runtime')} {fmt_tests(remote_unit18)}. 시험 서버가 받은 요청 머리글(iOS 26.4): {header_text}",
-        "50개 이상 실행(테스트 전용 발행물 네 가지, 받는 쪽 시험 순서 1~7, CryptoKit 이 문서의 키와 서명을 받음, 틀린 모양, 통신 경우, 보관 파일 깨짐), 실패 0, 건너뜀 0")
+        "50개 이상 실행(테스트 전용 발행물 네 가지, 받는 쪽 시험 순서 1부터 7까지, CryptoKit 이 문서의 키와 서명을 받음, 틀린 모양, 통신 경우, 보관 파일 깨짐), 실패 0, 건너뜀 0")
 
     # 18 받는 쪽 화면 테스트
     remote_ui = suite("RemoteFetchTests")
@@ -950,7 +950,7 @@ def cmd_render(out_dir, doc_path):
         dirty_note = f" (커밋하지 않은 바뀜이나 추적하지 않는 파일: 시작 {'있음' if env.get('dirty') == 'yes' else '없음'}, 끝 {'있음' if env.get('dirtyAtEnd') == 'yes' else '없음'}. 11번 소스 검사는 그때의 작업 트리를 읽어요)"
     lines.append(f"- 저장소: 브랜치 {env.get('branch', '?')}, 커밋 {env.get('commit', '?')}{dirty_note}")
     lines.append(f"- 웹 묶음: {env.get('manifestInfo', '?')}")
-    lines.append(f"- 실행 시각: {env.get('startedAt', '?')} ~ {env.get('finishedAt', '?')}. 시작할 때 전원: {env.get('power', '?')}. 잠듦 확인은 docs/ios_진행기록.md 에 적어요(pmset 기록).")
+    lines.append(f"- 실행 시각: {env.get('startedAt', '?')}부터 {env.get('finishedAt', '?')}까지. 시작할 때 전원: {env.get('power', '?')}. 잠듦 확인은 docs/ios_진행기록.md 에 적어요(pmset 기록).")
     simulators = env.get("simulators", "?")
     # 3-1에서 추가로 만든 기기는 최초 시뮬레이터 목록에 없어서 실제 XCTest 실행 기록에서 읽는다.
     extra_suite = load(Path(out_dir) / "ui-first034-16-26.json", {})
@@ -1045,7 +1045,7 @@ def cmd_render(out_dir, doc_path):
         lines.append("")
         lines.append(f"- 측정 카드({r.get('device')}, iOS {r.get('os')}): '채운 누름' {r.get('filledShown')}(기록 파일 {r.get('filledStored')})")
     for r in pick(rows, "webfix"):
-        lines.append(f"- {r.get('case')}({r.get('device')}, iOS {r.get('os')}): {esc(json.dumps({k: v for k, v in r.items() if k not in ('kind', 'case', 'device', 'os')}, ensure_ascii=False, sort_keys=True))[:900]}")
+        lines.append(f"- {r.get('case')}({r.get('device')}, iOS {r.get('os')}): {md_code(esc(json.dumps({k: v for k, v in r.items() if k not in ('kind', 'case', 'device', 'os')}, ensure_ascii=False, sort_keys=True))[:900])}")
     lines.append("")
     lines.append("## 받기와 서명 확인(작업 지시서 4의 3-3)")
     lines.append("")
@@ -1066,7 +1066,7 @@ def cmd_render(out_dir, doc_path):
     for r in held:
         ends = "; ".join(f"{k} {v}번" for k, v in sorted((r.get("endStates") or {}).items()))
         wrong_end = "해당 없음" if r.get("slug") in ("marks", "key", "anatomy") else r.get("wrongEnd", "확인하지 못함")
-        lines.append(f"| {r.get('os')} | {esc(r.get('target'))} | {r.get('trials')} | {r.get('lost')}({r.get('dblclickWhileHeld')}) | {r.get('filled')}({r.get('heldFilled')}) | {r.get('lostNotFilled')} | {r.get('lateDropped')} | {r.get('over')} | {r.get('zoom')} | {wrong_end} | {r.get('gapMin')}~{r.get('gapMax')} | {r.get('liftToClickMax')}({r.get('liftToClickOver20')}) | {esc(ends)[:400]} |")
+        lines.append(f"| {r.get('os')} | {esc(r.get('target'))} | {r.get('trials')} | {r.get('lost')}({r.get('dblclickWhileHeld')}) | {r.get('filled')}({r.get('heldFilled')}) | {r.get('lostNotFilled')} | {r.get('lateDropped')} | {r.get('over')} | {r.get('zoom')} | {wrong_end} | {span(r.get('gapMin'), r.get('gapMax'))} | {r.get('liftToClickMax')}({r.get('liftToClickOver20')}) | {esc(ends)[:400]} |")
     # 전체 요약 전에 멈춘 경우도 저장된 파일과 시도별 측정에서 확인할 수 있다.
     complete = {(r.get("device"), r.get("slug")) for r in held}
     names = {"marks": "표시 칸 두 번", "key": "답 키 두 번", "anatomy": "점수 해부 두 번", "triple": "표시 칸 세 번",
@@ -1112,7 +1112,7 @@ def cmd_render(out_dir, doc_path):
     lines.append("## 숫자 기록")
     lines.append("")
     for r in rows:
-        lines.append(f"- {esc(json.dumps(r, ensure_ascii=False, sort_keys=True))[:500]}")
+        lines.append(f"- {md_code(esc(json.dumps(r, ensure_ascii=False, sort_keys=True))[:500])}")
     lines.append("")
     lines.append("## 캡처")
     lines.append("")
@@ -1130,7 +1130,8 @@ def cmd_render(out_dir, doc_path):
         for f in scan["forbidden"][:50]:
             lines.append(f"- {f['file']}:{f['line']} {f['char']}")
         lines.append("")
-    text = "\n".join(lines) + "\n"
+    # 범위는 위에서 "A부터 B까지"로 쓰고, 자료에서 온 맨 물결표는 줄마다 막는다(GitHub 취소선).
+    text = "\n".join(no_strike(line) for line in "\n".join(lines).split("\n")) + "\n"
     for ch in FORBIDDEN:
         text = text.replace(ch, " ")
     with open(doc_path, "w", encoding="utf-8") as f:
@@ -1141,6 +1142,68 @@ def cmd_render(out_dir, doc_path):
 
 def esc(text):
     return str(text).replace("|", "/").replace("\n", " ")
+
+
+# 코드 표기(백틱 사이). 여는 백틱과 닫는 백틱의 수가 같아야 한다(CommonMark).
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+# 물결표가 든 낱말(빈칸, 백틱, 따옴표, 괄호, 쉼표, 쌍반점, 세로 막대에서 끊는다).
+# 낱말의 첫 글자에서만 맞춰 보므로 아주 긴 낱말도 한 번만 훑는다.
+TILDE_WORD = re.compile(r"(?<![^\s`'\"()\[\]{}<>,;|])[^\s`'\"()\[\]{}<>,;|~]*~[^\s`'\"()\[\]{}<>,;|]*")
+# 앞에 백슬래시가 없거나 짝수 개인 물결표(백슬래시가 홀수 개면 이미 막혀 있다).
+OPEN_TILDE = re.compile(r"(?<!\\)((?:\\\\)*)~")
+# 표 줄의 칸 나눔(GitHub 은 앞에 백슬래시가 있는 세로 막대에서는 나누지 않는다).
+TABLE_PIPE = re.compile(r"(?<!\\)\|")
+
+
+def span(a, b, unit=""):
+    """범위를 "A부터 B까지"로 쓴다(맨 물결표 둘은 GitHub 에서 취소선이 된다). 두 끝이 같으면 하나만 쓴다."""
+    return f"{a}{unit}" if a == b else f"{a}{unit}부터 {b}{unit}까지"
+
+
+def md_code(text):
+    """text 를 코드 표기 하나로 감싼다. 안에 든 가장 긴 백틱보다 하나 더 긴 백틱으로 감싼다."""
+    text = str(text)
+    fence = "`" * (max(map(len, re.findall(r"`+", text)), default=0) + 1)
+    if text.startswith("`") or text.endswith("`") or (text.startswith(" ") and text.endswith(" ") and text.strip()):
+        text = f" {text} "
+    return fence + text + fence
+
+
+def no_strike(line):
+    """GitHub 은 한 문단이나 표 칸에 맨 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
+    코드 표기 밖에 남은 물결표(자료에서 온 글)는 그 낱말을 코드 표기로 감싼다.
+    표 줄은 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다(자료의 세로 막대는 esc 가 바꿔 둔다).
+    render 가 쓰는 줄 가운데 세로 막대로 시작하는 줄은 모두 표 줄이다."""
+    if "~" not in line:
+        return line
+    if line.lstrip().startswith("|"):
+        return "|".join(no_strike_text(cell) for cell in TABLE_PIPE.split(line))
+    return no_strike_text(line)
+
+
+def no_strike_text(text):
+    """문단 한 줄이나 표 칸 하나. 짝 없는 백틱이 있거나 낱말이 코드 표기에 붙어 있으면 감싼 백틱이 엉키므로,
+    그때는 코드 표기로 감싸지 않고 물결표 앞에 백슬래시를 둔다."""
+    if "~" not in text:
+        return text
+    if "\\`" in text:
+        # 백슬래시 뒤 백틱은 GitHub 에서 코드 표기를 열지 않아서 CODE_SPAN 으로는 코드 표기를 가릴 수 없다.
+        # 물결표를 모두 막는다(코드 표기 안의 물결표였다면 백슬래시가 보이지만 취소선은 생기지 않는다).
+        return OPEN_TILDE.sub(r"\1\\~", text)
+    pieces, last = [], 0
+    for m in CODE_SPAN.finditer(text):
+        pieces += [text[last:m.start()], m.group(0)]
+        last = m.end()
+    pieces.append(text[last:])
+    plain = pieces[0::2]
+    tangled = any("`" in p for p in plain) or any(
+        (i > 0 and m.start() == 0) or (i < len(plain) - 1 and m.end() == len(p))
+        for i, p in enumerate(plain) for m in TILDE_WORD.finditer(p))
+
+    def fix(m):
+        return OPEN_TILDE.sub(r"\1\\~", m.group(0)) if tangled else md_code(m.group(0))
+    pieces[0::2] = [TILDE_WORD.sub(fix, p) for p in plain]
+    return "".join(pieces)
 
 
 def pick(rows, kind, **match):
@@ -1167,7 +1230,8 @@ def rhythm_numbers(rows):
     for r in pick(rows, "rhythm"):
         gaps = r.get("gaps") or []
         if gaps:
-            text = f"{names.get(r.get('case'), r.get('case'))}: 실제 간격 {min(gaps):.2f}~{max(gaps):.2f}초, 채운 누름 {len(r.get('madeClicks') or [])}개"
+            lo, hi = f"{min(gaps):.2f}", f"{max(gaps):.2f}"
+            text = f"{names.get(r.get('case'), r.get('case'))}: 실제 간격 {span(lo, hi, '초')}, 채운 누름 {len(r.get('madeClicks') or [])}개"
             if r.get("case") == "marks-double" and r.get("firstClickAfterTouchEndMs") is not None:
                 text += f"(첫 click 은 손을 뗀 뒤 {r.get('firstClickAfterTouchEndMs'):.0f}ms 에 옴. 참고: 손을 떼고 곧바로 다시 누르는 XCUITest doubleTap 은 '{r.get('fastDoubleTapLabel', '')}', 이벤트 {', '.join(r.get('fastDoubleTapEvents', []))})"
             parts.append(text)

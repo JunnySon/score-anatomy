@@ -14,6 +14,7 @@
 작업 지시서 4(2부)에서 더한 것: 받는 쪽(ios/ScoreAnatomy/Remote) 검사. 껍데기가 통신하는 곳은 ReleaseFetcher.swift 한 파일뿐이어야 하고,
 Release 앱에 테스트 전용 키와 App Transport Security 예외가 없어야 한다(17번부터 22번까지).
 """
+import bisect
 from collections import Counter
 import hashlib
 import json
@@ -1167,10 +1168,13 @@ EXT_LINK = re.compile(r"(?i):(?=//)|www(?=\.)")
 HEADING = re.compile(r"#{1,6}(?: |$)")
 LIST_ITEM = re.compile(r"- \S")
 TABLE_DELIM = re.compile(r"\|(?: *:?-+:? *\|)+ *$")
-# 빈 줄을 넘어 다음 줄들까지 날 글로 읽히는 HTML 덩어리(주석, 처리 명령, 선언, CDATA, script 따위)를 줄 맨 앞에서 열거나,
-# 줄 맨 앞(목록 표시 하나까지)에서 링크 정의([이름]: 주소)가 될 수 있는 줄. 자료 글의 줄바꿈으로만 생긴다. 인용이나 번호 목록
-# 안의 정의는 여기서 잡지 못하지만, 정의의 이름을 날 글로 읽는 [글][이름] 은 no_strike_text 가 all_escaped 로 막는다.
-RISKY_LINE = re.compile(r" {0,3}(?:<(?:(?:script|pre|style|textarea)(?:[ \t>]|$)|!--|\?|![A-Za-z\[])|(?:[-+*] +)?\[.*\]:)", re.I)
+# 빈 줄을 넘어 다음 줄들까지 날 글로 읽히는 HTML 덩어리(주석, 처리 명령, 선언, CDATA, script 따위)를 줄 맨 앞에서 여는 줄.
+# 자료 글의 줄바꿈으로만 생긴다. 링크 정의가 될 수 있는 줄은 has_definition 이 따로 본다.
+RISKY_LINE = re.compile(r" {0,3}<(?:(?:script|pre|style|textarea)(?:[ \t>]|$)|!--|\?|![A-Za-z\[])", re.I)
+# 링크 정의가 시작될 수 있는 줄 머리(빈칸, 인용 표시, 목록 표시를 몇 번이고 건너뜀)와 그 뒤의 [. 그리고 막히지 않은 ](앞의
+# 백슬래시가 없거나 짝수 개).
+DEF_START = re.compile(r"[ \t]*(?:(?:>|[-+*]|\d{1,9}[.)])[ \t]*)*\[")
+LABEL_CLOSE = re.compile(r"(?<!\\)(?:\\\\)*\]")
 # 물결표가 든 낱말(빈칸, 백틱, 따옴표, 괄호, 쉼표, 쌍반점, 세로 막대에서 끊는다).
 # 낱말의 첫 글자에서만 맞춰 보므로 아주 긴 낱말도 한 번만 훑는다.
 TILDE_WORD = re.compile(r"(?<![^\s`'\"()\[\]{}<>,;|])[^\s`'\"()\[\]{}<>,;|~]*~[^\s`'\"()\[\]{}<>,;|]*")
@@ -1222,15 +1226,45 @@ def table_lines(lines):
     return found
 
 
+def has_definition(lines):
+    """줄들 가운데 링크 정의([이름]: 주소)가 될 수 있는 것이 있는지. 인용, 목록, 들여 쓴 줄 안의 정의와 이름이 여러 줄에 걸친
+    정의도 본다. 줄 머리(DEF_START) 뒤의 [ 에서 빈 줄 전까지 막히지 않은 첫 ] 를 찾아 그 바로 뒤가 : 이면 그렇다고 본다.
+    GitHub 보다 넓다. 정의가 문단 첫 줄에서만 시작하는 것, 이름 안의 [, 이름 길이(GitHub 은 1000바이트까지만 정의로 본다)는
+    보지 않는다. 표 줄(| 로 시작)과 글 가운데의 ]: 는 정의가 아니다."""
+    k = 0
+    while k < len(lines):
+        j = k
+        while j < len(lines) and lines[j].strip():
+            j += 1
+        block, pos, closes = "\n".join(lines[k:j]), 0, None
+        for line in lines[k:j]:
+            m = DEF_START.match(line)
+            if m:
+                if closes is None:
+                    closes = [c.end() - 1 for c in LABEL_CLOSE.finditer(block)]
+                start = pos + m.end()
+                i = bisect.bisect_left(closes, start)
+                if i < len(closes) and block.startswith(":", closes[i] + 1):
+                    return True
+            pos += len(line) + 1
+        k = j + 1
+    return False
+
+
 def no_strike_lines(lines):
     """render 가 쓰는 줄들. 표 줄은 칸마다(no_strike), 다른 줄은 줄 하나를 문단 하나로 보고(no_strike_text) 막는다.
     앞 줄에 이어져 GitHub 이 한 문단으로 읽을 수 있는 줄과 그 앞 줄, 표인지 알 수 없는 | 줄은 줄 하나만 봐서는 코드 표기와
     HTML 을 알 수 없으므로 all_escaped 로 막는다. 자료 글에 줄바꿈이 섞여 목록 항목이 다음 줄로 이어질 때를 위한 것이다.
     제목 뒤의 줄, 제목이나 목록 항목으로 시작하는 줄, 같은 표의 줄끼리는 이어지지 않는다. 그 밖에는 이어진다고 넓게 잡는다.
-    RISKY_LINE 에 맞는 줄이 있으면 표와 줄의 읽힘을 믿을 수 없으므로 모든 줄을 all_escaped 로 막는다.
+    RISKY_LINE 에 맞는 줄이 있으면 표와 줄의 읽힘을 믿을 수 없으므로 모든 줄을 all_escaped 로 막는다. 링크 정의가 될 수 있는
+    줄이 있어도(has_definition) 그렇게 막는다. 줄마다 다른 길로 막으면 정의와 참조의 이름이 서로 달라지고 정의의 주소와 제목이
+    코드 표기로 감싸진다. 모든 줄을 all_escaped 로 막으면 두 이름의 물결표 앞에 같은 백슬래시가 들어가 짝이 그대로이고, 주소와
+    제목에 넣은 백슬래시는 GitHub 이 풀어 읽는다. 다만 이름의 www. 나 :// 는 물결표가 든 줄에서만 끊기므로 정의와 참조 가운데
+    한쪽 줄에만 물결표가 있으면 짝이 풀리고, 물결표 앞 백슬래시만 다른 두 이름은 새로 짝이 되며, 이름이 GitHub 의 길이 한도
+    (1000바이트)에 가까우면 넣은 백슬래시로 한도를 넘어 정의가 글로 보인다(어느 것도 취소선은 생기지 않는다).
     울타리 코드, 들여 쓴 코드, HTML 블록(6종, 7종, 목록 항목 안에서 여는 것)은 따로 가리지 않는다. 자료가 줄 맨 앞에서 그런
     블록을 열면 막기가 넣은 백틱이나 백슬래시가 그 안에서 글자로 보이고 물결표 울타리는 깨진다(취소선은 생기지 않는다)."""
-    if any(RISKY_LINE.match(line) for line in lines):
+    if any(RISKY_LINE.match(line) for line in lines) or has_definition(lines):
         return [all_escaped(line) for line in lines]
     tables = table_lines(lines)
     joined = set()

@@ -256,6 +256,33 @@ class NoStrikeLinesTest(unittest.TestCase):
     def test_definition_in_quote(self):
         self.check(["> [a`b]: u", "", "x [y][a`b] c~d~e `"], ["> [a`b]: u", "", "x [y][a`b] c\\~d\\~e `"])
 
+    def test_definition_anywhere_escapes_whole_document(self):
+        # 링크 정의는 인용, 번호 목록, 겹친 목록, 들여 쓴 줄 안에도, 이름이 두 줄에 걸쳐서도 온다. 줄마다 다른 길로 막으면 정의와
+        # 참조의 이름이 달라져 링크가 사라지거나, 정의의 주소와 제목이 코드 표기로 감싸진다. 정의가 될 수 있는 줄이 있으면 모든
+        # 줄을 all_escaped 로 막아 링크, 주소, 제목, 보이는 글자가 원래와 같다. 이름 안의 \] 는 이름을 닫지 않는다.
+        for lines in (["> [a~b]: http://x.y/", "", "see [a~b] `"], ["> [a]: http://x.y/a~b", "", "see [a]"],
+                      ['> [a]: http://x.y/ "t~x"', "", "see [a]"], ["1. [a~b]: http://x.y/", "", "see [a~b] `"],
+                      ["- - [k]: /p/a~b", "", "see [k]"], ["- a", "", "    [k]: /p/a~b", "", "see [k]"],
+                      ["[a", "b~c]: http://x", "", "see [a b~c]"], ["> [`a~b`]: http://x", "", "see [a~b]"],
+                      ["> [a~b]: http://x.y/", "", "| h |", "| --- |", "| [a~b] `x |"], ["> [a\\]b~c]: /u", "", "see [a\\]b~c] `"]):
+            self.check(lines, [vr.all_escaped(line) for line in lines])
+            if CMARK:
+                page, orig = gfm("\n".join(vr.no_strike_lines(lines)) + "\n"), gfm("\n".join(lines) + "\n", strike=False)
+                self.assertEqual((visible(page), links(page)), (visible(orig), links(orig)), lines)
+        # 글 가운데나 코드 표기와 주석 안의 ]:, 이름을 닫는 첫 ] 뒤에 : 가 오지 않는 줄, 빈 줄 너머의 ]:, 표 줄은 정의가 아니므로
+        # 줄마다 막는다.
+        for lines, expected in ((["x `a]: b~c` d~e"], ["x `a]: b~c` `d~e`"]), (["[a] b]: c~d"], ["[a] b]: `c~d`"]),
+                                (["[a", "", "b]: c~d"], ["[a", "", "b]: `c~d`"]),
+                                (["x <!-- a]: --> b~c d~e"], ["x <!-- a]: --> `b~c` `d~e`"]),
+                                (["", "| h |", "| --- |", "| a]: b~c |"], ["", "| h |", "| --- |", "| a]: `b~c` |"])):
+            self.check(lines, expected)
+
+    def test_many_definition_starts_are_quick(self):
+        for lines in (["[a"] * 50000 + ["b~c"], ["> [" + "\\" * 3000 + "]"] * 2000 + ["b~c"], ["[" + "a" * 5000] * 2000):
+            start = time.monotonic()
+            vr.no_strike_lines(lines)
+            self.assertLess(time.monotonic() - start, 2)
+
     def test_all_escaped_keeps_autolinks(self):
         # 자동 링크 안의 물결표는 취소선이 되지 않는다. 백슬래시를 넣으면 메일 자동 링크가 깨지고 주소에 백슬래시가 보인다.
         self.assertEqual(vr.all_escaped("- 연락 <a~b@c.d> 와 1~2"), "- 연락 <a~b@c.d> 와 1\\~2")
@@ -485,6 +512,11 @@ def gfm(md, strike=True):
 def visible(page):
     """그린 HTML 에서 보이는 글자. 표 칸 끝에는 | 를 둔다."""
     return html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</t[dh]>", " | ", page))).strip()
+
+
+def links(page):
+    """그린 HTML 의 링크 여는 태그(주소와 제목)를 차례로."""
+    return re.findall(r"<a [^>]*>", page)
 
 
 @unittest.skipUnless(CMARK, "이 맥에 cmark-gfm 0.29.0.gfm.13 이 없다")

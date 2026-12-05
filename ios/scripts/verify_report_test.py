@@ -146,6 +146,16 @@ class NoStrikeTest(unittest.TestCase):
                 self.assertIn('href="mailto:', page, line)
                 self.assertEqual((visible(page), links(page)), (visible(orig), links(orig)), line)
 
+    def test_cut_address_with_at_sign(self):
+        # 끊은 주소에 @ 가 있으면 GitHub 은 그 앞뒤를 맨 메일 주소로 읽어 원래 주소와 다른 메일 링크를 건다(받아들인 비용,
+        # EXT_LINK 설명). 취소선은 없고 보이는 글자는 같다.
+        line = "x http://user@host.com/~p z"
+        self.check(line, "x http:\\//user@host.com/\\~p z")
+        if CMARK:
+            page, orig = gfm(vr.no_strike(line) + "\n"), gfm(line + "\n", strike=False)
+            self.assertEqual(visible(page), visible(orig))
+            self.assertEqual((links(page), links(orig)), (['<a href="mailto:user@host.com">'], ['<a href="http://user@host.com/~p">']))
+
     def test_word_with_backslash_is_not_wrapped(self):
         # 감싸면 백슬래시가 코드 표기 안에서 글자로 보인다. 칸에서는 GitHub 처럼 \| 를 | 로 바꾼 글로 보므로 \| 앞 낱말에는
         # 백슬래시가 없어 감싸고, \| 는 코드 표기 밖에 그대로 남아 칸이 갈라지지 않는다.

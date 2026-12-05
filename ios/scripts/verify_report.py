@@ -1178,6 +1178,9 @@ TILDE_WORD = re.compile(r"(?<![^\s`'\"()\[\]{}<>,;|])[^\s`'\"()\[\]{}<>,;|~]*~[^
 OPEN_TILDE = re.compile(r"(?<!\\)((?:\\\\)*)~")
 # 물결표 낱말 안에 있으면 코드 표기로 감쌀 때 보이는 글자가 바뀌는 것(백슬래시 이스케이프, 강조 표시, HTML 개체).
 MARKUP_IN_WORD = re.compile(r"[\\*_&]")
+# 자동 링크 꼴 안에 있으면 그 앞에서 열린 코드 표기, 표 칸, 링크 주소와 제목, 링크 이름이 그 자리에서 닫힐 수 있는 글자
+# (차례로 백틱, |, ) 와 따옴표, ]). 그러면 GitHub 은 그 꼴을 자동 링크로 읽지 않는다(all_escaped).
+AUTOLINK_CLOSER = re.compile(r"[`|)\]\"']")
 # 표 줄의 칸 나눔(GitHub 은 앞에 백슬래시가 있는 세로 막대에서는 나누지 않는다).
 TABLE_PIPE = re.compile(r"(?<!\\)\|")
 
@@ -1375,13 +1378,15 @@ def escaped_at(text, i):
 
 def all_escaped(text):
     """모든 물결표 앞에 백슬래시를 두고 주소를 끊는다. 코드 표기와 HTML 안에서도 그렇게 하므로 덩어리 나눔에 기대지 않고
-    취소선을 막는다(코드 표기, HTML, 코드 블록, HTML 블록 안에서는 그 백슬래시가 보인다). 막히지 않은 < 로 시작하는 자동 링크는
-    그대로 둔다. GitHub 에서 그 글은 자동 링크이거나 코드 표기, HTML 안이라 그 안의 물결표는 취소선이 되지 않는다."""
+    취소선을 막는다(코드 표기, HTML, 코드 블록, HTML 블록 안에서는 그 백슬래시가 보인다). 막히지 않은 < 로 시작하는 자동 링크
+    꼴은 AUTOLINK_CLOSER 의 글자가 없을 때만 그대로 둔다. 그때는 앞에서 열린 것이 그 안에서 닫힐 수 없어서, GitHub 에서 그 글은
+    자동 링크이거나 코드 표기, HTML, 링크 주소, 제목, 이름 안이고 그 안의 물결표는 취소선이 되지 않는다. 그 글자가 있으면 앞에서
+    열린 코드 표기, 표 칸, 링크 주소나 제목, 링크 이름이 그 안에서 닫혀 자동 링크가 되지 않을 수 있으므로 그 안도 막는다."""
     if "~" not in text:
         return text
     out, last = [], 0
     for m in AUTOLINK.finditer(text):
-        if not escaped_at(text, m.start()):
+        if not escaped_at(text, m.start()) and not AUTOLINK_CLOSER.search(m.group(0)):
             out += [no_link(OPEN_TILDE.sub(r"\1\\~", text[last:m.start()])), m.group(0)]
             last = m.end()
     out.append(no_link(OPEN_TILDE.sub(r"\1\\~", text[last:])))

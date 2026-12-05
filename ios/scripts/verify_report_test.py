@@ -249,6 +249,25 @@ class NoStrikeLinesTest(unittest.TestCase):
         self.check(["- 연락 <a~b@c.d>", "다음 줄 1~2", "<http://h/a~b> c~d"],
                    ["- 연락 <a~b@c.d>", "다음 줄 1\\~2", "<http://h/a~b> c\\~d"])
 
+    def test_autolink_shape_with_closer_is_escaped(self):
+        # 앞에서 열린 코드 표기(백틱), 링크 주소())와 제목(따옴표 뒤 )), 링크 이름(]), 표 칸(|)이 자동 링크 꼴 안에서 닫히면
+        # GitHub 은 그 꼴을 자동 링크로 읽지 않고 닫힌 자리 뒤의 물결표를 맨 글로 본다.
+        self.check(["x][y `<http://h/`a~b~c>"], ["x][y `<http:\\//h/`a\\~b\\~c>"])
+        self.check(["x][y `<q`a~b~c@d.e>"], ["x][y `<q`a\\~b\\~c@d.e>"])
+        self.check(["[a](x<http://h/)a~b~c>"], ["[a](x<http:\\//h/)a\\~b\\~c>"])
+        self.check(['x [a](u "t<http://h/")a~b~c>'], ['x [a](u "t<http:\\//h/")a\\~b\\~c>'])
+        self.check(["x [a](u 't<http://h/')a~b~c>"], ["x [a](u 't<http:\\//h/')a\\~b\\~c>"])
+        self.check(["> [<http://h/]: u", "", "x [y][<http://h/]a~b~c>"], ["> [<http://h/]: u", "", "x [y][<http:\\//h/]a\\~b\\~c>"])
+        self.check(["- a `b", "c <http://h/`d~e~f>"], ["- a `b", "c <http:\\//h/`d\\~e\\~f>"])
+        self.check(["", "| a | b |", "| --- | --- |", "| 1 | x](y `<http://h/`a~b~c> |", ""],
+                   ["", "| a | b |", "| --- | --- |", "| 1 | x](y `<http:\\//h/`a\\~b\\~c> |", ""])
+        # table_lines 가 고르지 않아 줄 단위로 막는 GitHub 표 줄(이어진 줄, RISKY_LINE 문서, 제목 바로 뒤, 인용 안).
+        row = "| <http://h/a|b~c~d> |"
+        self.assertEqual(vr.all_escaped(row), "| <http:\\//h/a|b\\~c\\~d> |")
+        table = ["| h | h |", "| --- | --- |", row]
+        for lines in ([""] + table + ["x"], ["- [k]: u", ""] + table, ["## t"] + table, ["> " + line for line in table]):
+            self.check(lines, [vr.all_escaped(line) for line in lines])
+
     def test_table_cells_and_single_lines(self):
         self.assertEqual(vr.no_strike_lines(["## a~b", "c~d", "- e~f", "", "| h |", "| --- |", "| a~b |", ""]),
                          ["## `a~b`", "`c~d`", "- `e~f`", "", "| h |", "| --- |", "| `a~b` |", ""])
@@ -447,7 +466,7 @@ class GfmTest(unittest.TestCase):
               "<![CDATA[~`]]>", "\\`", "\\|", "\\~", "``", "~~", "a~b", "88~92", "`c~d`", "`` e`f ``",
               "*", "_", "&amp;", "[", "]", "!", "*1~2*", "_a~b_", "a~b&amp;c", "<a~b@c.d>",
               "<![cdata[", "<!doctype z>", "<!DOCTYPE`>", "<!--->", "<a b=c`d>", "<a:b>", "a" * 33 + ":", "`" * 80, "`" * 81,
-              "http://h/`"]
+              "http://h/`", "<http://h/", "<q`", "](", "]["]
     HEAD = "| " + " | ".join(f"h{i}" for i in range(8)) + " |\n|" + " --- |" * 8 + "\n"
 
     def body(self, rng, low, high):

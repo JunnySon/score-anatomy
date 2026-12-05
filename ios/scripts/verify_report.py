@@ -1246,14 +1246,16 @@ def no_strike_lines(lines):
 def no_strike(line):
     """GitHub 은 한 문단이나 표 칸에 맨 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
     코드 표기, HTML, 자동 링크 밖에 남은 물결표(자료에서 온 글)는 막는다(no_strike_text).
-    세로 막대로 시작하는 줄은 표 줄로 보고 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다. esc 를 거친 자료는 세로
+    세로 막대로 시작하는 줄은 표 줄로 보고 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다. GitHub 은 칸 안의 \\| 를
+    | 로 바꾼 뒤 읽으므로(메일 자동 링크 앞부분에는 | 와 백틱이 올 수 있다) 그렇게 바꾼 글로 막고 | 를 다시 \\| 로 돌린다.
+    칸 안의 | 는 모두 백슬래시 뒤에 있었으므로 되돌린 글의 세로 막대는 원래와 같다. esc 를 거친 자료는 세로
     막대가 / 로, 줄바꿈이 빈칸으로 바뀌어 있지만, 기기 이름, OS 판, 묶음 이름 같은 칸은 그대로 들어간다. 그런 자료의 세로
     막대나 줄 나눔 글자는 칸이나 줄을 늘릴 수 있다. render 는 문서 전체를 no_strike_lines 로 막고, 표인지는 table_lines 가
     가린다."""
     if "~" not in line:
         return line
     if line.lstrip().startswith("|"):
-        return "|".join(no_strike_text(cell) for cell in TABLE_PIPE.split(line))
+        return "|".join(no_strike_text(cell.replace("\\|", "|")).replace("|", "\\|") for cell in TABLE_PIPE.split(line))
     return no_strike_text(line)
 
 

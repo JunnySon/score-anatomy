@@ -115,10 +115,24 @@ class NoStrikeTest(unittest.TestCase):
         line = "| x | `a\\|b~c~d` | y |"
         self.check(line, line)
 
+    def test_escaped_pipe_is_read_as_pipe_in_cell(self):
+        # GitHub 은 칸 안의 \| 를 | 로 바꾼 뒤 읽는다. 그러면 <a|`b@c.d> 는 메일 자동 링크라서 그 안의 백틱은 코드 표기를 열지 않는다.
+        # \| 앞의 낱말은 백슬래시 없이 감싸고, 칸을 가르지 않게 \| 는 그대로 둔다.
+        for line, expected in (("| <a\\|`b@c.d> x~y z~w` |", "| <a\\|`b@c.d> x\\~y z\\~w` |"),
+                               ("| <a`b\\|c@d.e> x~y z~w` |", "| <a`b\\|c@d.e> x\\~y z\\~w` |"),
+                               ("| a~b\\|c~d |", "| `a~b`\\|`c~d` |"),
+                               ("| a~b\\\\|c~d |", "| a\\~b\\\\|c\\~d |")):
+            self.check(line, expected)
+            if CMARK:
+                page = gfm("| h |\n| --- |\n" + expected + "\n")
+                self.assertNotIn("<del>", page, line)
+                self.assertEqual(visible(page), visible(gfm("| h |\n| --- |\n" + line + "\n", strike=False)), line)
+
     def test_word_with_backslash_is_not_wrapped(self):
-        # 감싸면 백슬래시가 코드 표기 안에서 글자로 보이고, 표에서는 \| 가 갈라져 칸이 하나 늘어난다.
+        # 감싸면 백슬래시가 코드 표기 안에서 글자로 보인다. 칸에서는 GitHub 처럼 \| 를 | 로 바꾼 글로 보므로 \| 앞 낱말에는
+        # 백슬래시가 없어 감싸고, \| 는 코드 표기 밖에 그대로 남아 칸이 갈라지지 않는다.
         line = "| x | a~b\\|c | y |"
-        self.check(line, "| x | a\\~b\\|c | y |")
+        self.check(line, "| x | `a~b`\\|c | y |")
         self.assertEqual(len(vr.TABLE_PIPE.split(vr.no_strike(line))), len(vr.TABLE_PIPE.split(line)))
         self.check("a~b\\(x) 와 c~d", "a\\~b\\(x) 와 c\\~d")
 
@@ -469,7 +483,7 @@ class GfmTest(unittest.TestCase):
               "<![CDATA[~`]]>", "\\`", "\\|", "\\~", "``", "~~", "a~b", "88~92", "`c~d`", "`` e`f ``",
               "*", "_", "&amp;", "[", "]", "!", "*1~2*", "_a~b_", "a~b&amp;c", "<a~b@c.d>",
               "<![cdata[", "<!doctype z>", "<!DOCTYPE`>", "<!--->", "<a b=c`d>", "<a:b>", "a" * 33 + ":", "`" * 80, "`" * 81,
-              "http://h/`", "<http://h/", "<q`", "](", "]["]
+              "http://h/`", "<http://h/", "<q`", "](", "][", "<a\\|`b@c.d>", "\\|`"]
     HEAD = "| " + " | ".join(f"h{i}" for i in range(8)) + " |\n|" + " --- |" * 8 + "\n"
 
     def body(self, rng, low, high):

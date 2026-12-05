@@ -117,12 +117,16 @@ class NoStrikeTest(unittest.TestCase):
 
     def test_escaped_pipe_is_read_as_pipe_in_cell(self):
         # GitHub 은 칸 안의 \| 를 | 로 바꾼 뒤 읽는다. 그러면 <a|`b@c.d> 는 메일 자동 링크라서 그 안의 백틱은 코드 표기를 열지 않는다.
-        # \| 앞의 낱말은 백슬래시 없이 감싸고, 칸을 가르지 않게 \| 는 그대로 둔다.
+        # \| 앞의 낱말은 백슬래시 없이 감싸고, 칸을 가르지 않게 \| 는 그대로 둔다. open_tildes 는 자동 링크를 몰라 꼴 안의 백틱을
+        # 코드 표기로 보고 막지 않은 줄의 맨 물결표도 세지 못하므로, 자동 링크가 든 앞 두 줄은 기대 출력과 그려 보기로만 본다.
         for line, expected in (("| <a\\|`b@c.d> x~y z~w` |", "| <a\\|`b@c.d> x\\~y z\\~w` |"),
                                ("| <a`b\\|c@d.e> x~y z~w` |", "| <a`b\\|c@d.e> x\\~y z\\~w` |"),
                                ("| a~b\\|c~d |", "| `a~b`\\|`c~d` |"),
                                ("| a~b\\\\|c~d |", "| a\\~b\\\\|c\\~d |")):
-            self.check(line, expected)
+            if "<" in line:
+                self.assertEqual(vr.no_strike(line), expected)
+            else:
+                self.check(line, expected)
             if CMARK:
                 page = gfm("| h |\n| --- |\n" + expected + "\n")
                 self.assertNotIn("<del>", page, line)
@@ -335,6 +339,18 @@ class NoStrikeLinesTest(unittest.TestCase):
         self.check(lines, ["> | h | h |", "> | --- | --- |", "> | <a~b@c.d> | 1\\~2 |"])
         if CMARK:
             self.assertIn('href="mailto:a~b@c.d"', gfm("\n".join(vr.no_strike_lines(lines)) + "\n"))
+        # 닫는 글자가 아닌 문장 부호와 숫자가 든 꼴, 백슬래시 두 개 뒤(막히지 않은 <)의 꼴, 여러 문장 부호가 든 메일 꼴도
+        # 그대로 둔다. 닫는 글자 모음을 넓히거나 백슬래시 수를 잘못 세면 링크가 깨지고 주소에 백슬래시가 보인다.
+        for line, expected in (("x](y <http://h/a~b_c-d+e?g=0123456789&h=2#i(j{k}$l!m%n^o*p\\q=r[s> c~d",
+                                "x](y <http://h/a~b_c-d+e?g=0123456789&h=2#i(j{k}$l!m%n^o*p\\q=r[s> c\\~d"),
+                               ("x](y \\\\<http://h/a~b> c~d", "x](y \\\\<http://h/a~b> c\\~d")):
+            self.assertEqual(vr.all_escaped(line), expected)
+            if CMARK:
+                self.assertEqual(links(gfm(expected + "\n")), links(gfm(line + "\n", strike=False)), line)
+        lines = ["- 연락 <a.b-c_d+e~f@g-h.i>", "다음 줄 1~2"]
+        self.check(lines, ["- 연락 <a.b-c_d+e~f@g-h.i>", "다음 줄 1\\~2"])
+        if CMARK:
+            self.assertIn('href="mailto:a.b-c_d+e~f@g-h.i"', gfm("\n".join(vr.no_strike_lines(lines)) + "\n"))
 
     def test_autolink_shape_with_closer_is_escaped(self):
         # 앞에서 열린 코드 표기(백틱), 링크 주소())와 제목(따옴표 뒤 )), 링크 이름(]), 표 칸(|)이 자동 링크 꼴 안에서 닫히면
@@ -622,11 +638,20 @@ class GfmTest(unittest.TestCase):
                     lines += [start, "", "| h | h |", "| --- | --- |", "| " + end + " | " + self.body(rng, 0, 5) + " |",
                               "| " + self.body(rng, 1, 6) + " | " + self.body(rng, 1, 6) + " |"]
                 elif kind == 8:
-                    # 앞에서 연 것이 자동 링크 꼴 안의 닫는 글자(물결표 앞, 사이, 뒤)에서 닫히는 꼴.
-                    parts = ["a~b", rng.choice(["`", ")", "]", "|", '")', "')"]), "c~d"]
-                    rng.shuffle(parts)
-                    shape = rng.choice(["<http://h/", "<x-y:", "<q"]) + "".join(parts) + rng.choice([">", "@d.e>"])
-                    line = rng.choice(["x `", "[a](x", '[a](u "t', "x][y `", "x](y `", "x "]) + shape + self.body(rng, 0, 4)
+                    # 앞에서 연 코드 표기, 링크 주소와 제목, 참조 이름이나 표 칸이 자동 링크 꼴 안의 닫는 글자(물결표 앞, 사이, 뒤)에서
+                    # 닫힐 수 있는 꼴. 여는 것과 닫는 글자는 따로 고르므로 짝이 맞지 않으면 아무것도 닫지 않는다. x][y ` 와 x](y ` 는
+                    # 백틱으로 코드 표기를 열고 그 줄을 all_escaped 로 보낸다. ] 는 같은 이름의 정의가 있어야 참조 이름을 닫으므로
+                    # 정의 줄과 참조를 함께 두고, 정의의 이름에 물결표가 들지 않게 ] 를 물결표 앞에 둔다.
+                    closer = rng.choice(["`", ")", "]", "|", '")', "')"])
+                    if closer == "]":
+                        label = rng.choice(["<http://h/", "<x-y:"])
+                        lines += [rng.choice(["", "> "]) + "[" + label + "]: u", ""]
+                        line = "x [y][" + label + "]a~bc~d" + rng.choice([">", "@d.e>"]) + self.body(rng, 0, 4)
+                    else:
+                        parts = ["a~b", closer, "c~d"]
+                        rng.shuffle(parts)
+                        shape = rng.choice(["<http://h/", "<x-y:", "<q"]) + "".join(parts) + rng.choice([">", "@d.e>"])
+                        line = rng.choice(["x `", "[a](x", '[a](u "t', "x][y `", "x](y `", "x "]) + shape + self.body(rng, 0, 4)
                     lines += rng.choice([[line], ["- a `b", line], ["", "| h | h |", "| --- | --- |", "| " + line + " |", "x"],
                                          ["> | h | h |", "> | --- | --- |", "> | " + line + " |"],
                                          ["## t", "| h | h |", "| --- | --- |", "| " + line + " |"]])

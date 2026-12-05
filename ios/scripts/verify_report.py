@@ -1137,8 +1137,9 @@ def cmd_render(out_dir, doc_path):
     text = "\n".join(lines) + "\n"
     for ch in FORBIDDEN:
         text = text.replace(ch, " ")
+    guarded = no_strike_lines([line.rstrip() for line in text.splitlines()])
     with open(doc_path, "w", encoding="utf-8") as f:
-        f.writelines(line + "\n" for line in no_strike_lines([line.rstrip() for line in text.splitlines()]))
+        f.writelines(line + "\n" for line in guarded)
     print(json.dumps({"items": [(i["no"], i["status"]) for i in items]}, ensure_ascii=False))
     sys.exit(0 if not total_fail and held_status == "통과" else 1)
 
@@ -1193,14 +1194,18 @@ def md_code(text):
 
 
 def table_lines(lines):
-    """GitHub 이 표로 읽는 것이 틀림없는 줄 번호. 빈 줄(또는 맨 앞) 뒤의 | 로 시작하는 머리 줄, 칸 수가 같은 나눔 줄
-    (| --- | --- | 꼴), 그 뒤로 이어지는 | 로 시작하는 줄들이다. render 의 표는 모두 이 꼴이다."""
+    """GitHub 이 표로 읽는 줄 번호. 빈 줄(또는 맨 앞) 뒤에서 | 로 시작해 막히지 않은 | 로 끝나는 머리 줄, 칸 수가 같은
+    나눔 줄(| --- | --- | 꼴), 그 뒤로 이어지는 | 로 시작하는 줄들이다. GitHub 은 칸이 없는 | 한 글자 줄에서 표를 끝낸다.
+    머리 줄의 칸 수는 앞뒤 세로 막대를 빼고 세므로 두 끝이 모두 막히지 않은 | 인 머리 줄만 본다(TABLE_PIPE 처럼 GitHub 도
+    백슬래시가 앞에 있는 | 는 모두 칸 나눔이 아닌 글자로 본다). render 의 표는 모두 이 꼴이다. GitHub 은 | 로 시작하지 않는
+    줄도 표 줄로 이어 읽지만, 그런 줄은 no_strike_lines 가 앞 줄에 이어진 줄로 보고 all_escaped 로 막는다."""
     found, k = set(), 0
     while k < len(lines):
-        if (lines[k].startswith("|") and (k == 0 or not lines[k - 1].strip()) and k + 1 < len(lines)
-                and TABLE_DELIM.match(lines[k + 1])
+        head = lines[k].rstrip()
+        if (head.startswith("|") and head.endswith("|") and not head.endswith("\\|") and len(head) > 1
+                and (k == 0 or not lines[k - 1].strip()) and k + 1 < len(lines) and TABLE_DELIM.match(lines[k + 1])
                 and len(TABLE_PIPE.split(lines[k].strip())) == len(TABLE_PIPE.split(lines[k + 1].strip()))):
-            while k < len(lines) and lines[k].startswith("|"):
+            while k < len(lines) and lines[k].startswith("|") and lines[k].strip() != "|":
                 found.add(k)
                 k += 1
         else:
@@ -1213,7 +1218,9 @@ def no_strike_lines(lines):
     앞 줄에 이어져 GitHub 이 한 문단으로 읽을 수 있는 줄과 그 앞 줄, 표인지 알 수 없는 | 줄은 줄 하나만 봐서는 코드 표기와
     HTML 을 알 수 없으므로 all_escaped 로 막는다. 자료 글에 줄바꿈이 섞여 목록 항목이 다음 줄로 이어질 때를 위한 것이다.
     제목 뒤의 줄, 제목이나 목록 항목으로 시작하는 줄, 같은 표의 줄끼리는 이어지지 않는다. 그 밖에는 이어진다고 넓게 잡는다.
-    RISKY_LINE 에 맞는 줄이 있으면 표와 줄의 읽힘을 믿을 수 없으므로 모든 줄을 all_escaped 로 막는다."""
+    RISKY_LINE 에 맞는 줄이 있으면 표와 줄의 읽힘을 믿을 수 없으므로 모든 줄을 all_escaped 로 막는다.
+    울타리 코드, 들여 쓴 코드, HTML 블록(6종, 7종, 목록 항목 안에서 여는 것)은 따로 가리지 않는다. 자료가 줄 맨 앞에서 그런
+    블록을 열면 막기가 넣은 백틱이나 백슬래시가 그 안에서 글자로 보이고 물결표 울타리는 깨진다(취소선은 생기지 않는다)."""
     if any(RISKY_LINE.match(line) for line in lines):
         return [all_escaped(line) for line in lines]
     tables = table_lines(lines)
@@ -1230,8 +1237,10 @@ def no_strike_lines(lines):
 def no_strike(line):
     """GitHub 은 한 문단이나 표 칸에 맨 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
     코드 표기, HTML, 자동 링크 밖에 남은 물결표(자료에서 온 글)는 막는다(no_strike_text).
-    세로 막대로 시작하는 줄은 표 줄로 보고 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다(자료의 세로 막대는 esc 가
-    바꿔 둔다). render 는 문서 전체를 no_strike_lines 로 막는데, 표인지는 거기서 가린다."""
+    세로 막대로 시작하는 줄은 표 줄로 보고 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다. esc 를 거친 자료는 세로
+    막대가 / 로, 줄바꿈이 빈칸으로 바뀌어 있지만, 기기 이름, OS 판, 묶음 이름 같은 칸은 그대로 들어간다. 그런 자료의 세로
+    막대나 줄 나눔 글자는 칸이나 줄을 늘릴 수 있다. render 는 문서 전체를 no_strike_lines 로 막고, 표인지는 table_lines 가
+    가린다."""
     if "~" not in line:
         return line
     if line.lstrip().startswith("|"):

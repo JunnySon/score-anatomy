@@ -143,10 +143,42 @@ class NoStrikeTest(unittest.TestCase):
         self.check("see http://x/a~b and (www.y.z/c~d)", "see `http://x/a~b` and (`www.y.z/c~d`)")
         self.check("http://x/(a~b) c", "http:\\//x/(`a~b`) c")
         self.check("www.x.y a~b", "www\\.x.y `a~b`")
+        # 엉킨 글의 물결표 낱말 안 주소도 끊는다. 끊지 않으면 주소가 뒤의 백틱까지 먹어 코드 표기가 풀린다.
+        self.check("\\` http://h/a~b`c d~e f~g `", "\\` http:\\//h/a\\~b`c d~e f~g `")
+        if CMARK:
+            self.assertNotIn("<del>", gfm(vr.no_strike("\\` http://h/a~b`c d~e f~g `") + "\n"))
 
     def test_markdown_link_escapes_every_tilde(self):
         # 링크 주소 안의 백틱은 글자라서 덩어리 나눔을 믿지 않고 코드 표기 안까지 백슬래시를 둔다.
         self.assertEqual(vr.no_strike("[a](b`c) d~e `f~g`"), "[a](b`c) d\\~e `f\\~g`")
+        # 참조 링크의 이름도 날 글로 읽힌다(정의가 인용이나 번호 목록 안에 있어도 쓰인다).
+        self.assertEqual(vr.no_strike("x [y][a`b] c~d~e `"), "x [y][a`b] c\\~d\\~e `")
+
+    def test_markup_in_word_uses_backslash(self):
+        # 강조 표시와 HTML 개체가 든 낱말을 코드 표기로 감싸면 그 글자가 그대로 보인다.
+        self.check("- 결과 *88~92점* 확인", "- 결과 *88\\~92점* 확인")
+        self.check("| 요소 _1~2_ |", "| 요소 _1\\~2_ |")
+        self.check("- a~b&amp;c 와 c~d", "- a\\~b&amp;c 와 c\\~d")
+
+    def test_cmark_boundary_readings(self):
+        # cmark-gfm 이 덩어리로 보는지 아닌지가 갈리는 경계. 출력은 이 맥의 cmark-gfm 으로 그려 취소선이 없음을 확인한 것이다.
+        cases = [("x <![cdata[`]]> a~b c~d `y`", "x <![cdata[`]]> `a~b` `c~d` `y`"),
+                 ("x <!doctype `> a~b c~d `y`", "x <!doctype `> a~b c~d `y`"),
+                 ("x <!DOCTYPE`> a~b c~d `y`", "x <!DOCTYPE`> a~b c~d `y`"),
+                 ("x <!---> a~b c~d -->", "x <!---> `a~b` `c~d` -->"),
+                 ("x <!--> a~b c~d -->", "x <!--> `a~b` `c~d` -->"),
+                 ("x <a b=c`d> a~b c~d `y`", "x <a b=c`d> a~b c~d `y`"),
+                 ("x <a:`> a~b c~d `y`", "x <a:`> a~b c~d `y`"),
+                 ("x <" + "a" * 33 + ":`> a~b c~d `y`", "x <" + "a" * 33 + ":`> a~b c~d `y`"),
+                 ("x <" + "a" * 32 + ":`> a~b c~d `y`", "x <" + "a" * 32 + ":`> `a~b` `c~d` `y`"),
+                 ("x " + "`" * 81 + " a~b c~d " + "`" * 81, "x " + "`" * 81 + " a\\~b c\\~d " + "`" * 81),
+                 ("x " + "`" * 80 + " a~b c~d " + "`" * 80, "x " + "`" * 80 + " a~b c~d " + "`" * 80),
+                 ("a~b http://h/` c~d e~f `", "`a~b` http:\\//h/` c~d e~f `")]
+        for line, expected in cases:
+            out = vr.no_strike(line)
+            self.assertEqual(out, expected)
+            if CMARK:
+                self.assertNotIn("<del>", gfm(out + "\n"), line)
 
     def test_long_word_is_quick(self):
         line = "x" * 50000 + " a~b"
@@ -157,7 +189,8 @@ class NoStrikeTest(unittest.TestCase):
 
     def test_many_backticks_and_brackets_are_quick(self):
         lines = ["`` " + "`x` " * 20000 + "a~b", " ".join("`" * n for n in range(1, 120)) * 20 + " a~b",
-                 "<!--" + "-" * 50000 + " a~b", ("<a b='" + "x" * 100) * 500 + " a~b", "x~" + "<" * 50000]
+                 "<!--" + "-" * 50000 + " a~b", ("<a b='" + "x" * 100) * 500 + " a~b", "x~" + "<" * 50000,
+                 "x~" + "<![CDATA[a" * 5000, "x~" + "<?a" * 15000, "x~" + "<!A b" * 10000, "x~" + "<!--a" * 10000]
         for line in lines:
             start = time.monotonic()
             vr.no_strike(line)
@@ -168,6 +201,11 @@ class InlinePiecesTest(unittest.TestCase):
     def test_html_and_autolinks_are_pieces(self):
         self.assertEqual(vr.inline_pieces("a <i title='`'>`b` c"), ["a ", "<i title='`'>", "", "`b`", " c"])
         self.assertEqual(vr.inline_pieces("<x@y.z>`a` <http://h/`>"), ["", "<x@y.z>", "", "`a`", " ", "<http://h/`>", ""])
+
+    def test_nul_in_autolink(self):
+        # GitHub 은 NUL 을 U+FFFD 로 바꾼 뒤 읽어서 NUL 이 든 주소 자동 링크도 자동 링크다.
+        line = "<http://a" + chr(0) + "~b> c"
+        self.assertEqual(vr.inline_pieces(line), ["", line[:-2], " c"])
 
     def test_escaped_backtick_opens_nothing(self):
         self.assertEqual(vr.inline_pieces("\\`a~b` c"), ["\\`a~b` c"])
@@ -184,6 +222,33 @@ class InlinePiecesTest(unittest.TestCase):
 
 
 class NoStrikeLinesTest(unittest.TestCase):
+    def check(self, lines, expected):
+        out = vr.no_strike_lines(lines)
+        self.assertEqual(out, expected)
+        if CMARK:
+            self.assertNotIn("<del>", gfm("\n".join(out) + "\n"))
+
+    def test_pipe_only_line_ends_table(self):
+        # GitHub 은 칸이 없는 | 한 글자 줄에서 표를 끝내고 뒤의 | 줄들을 문단으로 읽는다.
+        self.check(["", "| a |", "| --- |", "|", "| `a | `p~q~r` |", ""],
+                   ["", "| a |", "| --- |", "|", "| `a | `p\\~q\\~r` |", ""])
+
+    def test_header_needs_closing_pipe(self):
+        # 머리 줄이 막히지 않은 | 로 끝나지 않으면 GitHub 이 세는 칸 수가 하나 늘어 나눔 줄과 맞지 않을 수 있다.
+        for head in ("| a | b", "| a | b \\|"):
+            self.check(["", head, "| --- |", "| `a | `p~q~r` |", ""], ["", head, "| --- |", "| `a | `p\\~q\\~r` |", ""])
+
+    def test_definition_in_quote(self):
+        self.check(["> [a`b]: u", "", "x [y][a`b] c~d~e `"], ["> [a`b]: u", "", "x [y][a`b] c\\~d\\~e `"])
+
+    def test_all_escaped_keeps_autolinks(self):
+        # 자동 링크 안의 물결표는 취소선이 되지 않는다. 백슬래시를 넣으면 메일 자동 링크가 깨지고 주소에 백슬래시가 보인다.
+        self.assertEqual(vr.all_escaped("- 연락 <a~b@c.d> 와 1~2"), "- 연락 <a~b@c.d> 와 1\\~2")
+        self.assertEqual(vr.all_escaped("<http://h/a~b> c~d"), "<http://h/a~b> c\\~d")
+        self.assertEqual(vr.all_escaped("\\<http://h/a~b>"), "\\<http:\\//h/a\\~b>")
+        self.check(["- 연락 <a~b@c.d>", "다음 줄 1~2", "<http://h/a~b> c~d"],
+                   ["- 연락 <a~b@c.d>", "다음 줄 1\\~2", "<http://h/a~b> c\\~d"])
+
     def test_table_cells_and_single_lines(self):
         self.assertEqual(vr.no_strike_lines(["## a~b", "c~d", "- e~f", "", "| h |", "| --- |", "| a~b |", ""]),
                          ["## `a~b`", "`c~d`", "- `e~f`", "", "| h |", "| --- |", "| `a~b` |", ""])
@@ -191,6 +256,31 @@ class NoStrikeLinesTest(unittest.TestCase):
     def test_continued_line_escapes_every_tilde(self):
         # 자료의 줄바꿈으로 목록 항목이 다음 줄로 이어지면 코드 표기가 두 줄에 걸칠 수 있다.
         self.assertEqual(vr.no_strike_lines(["- a `b", "c~d` e~f"]), ["- a `b", "c\\~d` e\\~f"])
+        # 둘째 줄만 보면 d~e x~y 가 코드 표기 밖이 아니라 안처럼 보이는 꼴.
+        self.check(["- a `b", "c` d~e x~y `f`"], ["- a `b", "c` d\\~e x\\~y `f`"])
+
+    def test_heading_and_list_boundaries(self):
+        # 빈칸 없는 #, 일곱 개의 #, 빈칸 없는 - 는 제목이나 목록 항목이 아니라서 앞 줄에 이어진다.
+        for first, second in (("#a `b", "c` d~e x~y `f`"), ("####### a `b", "c` d~e x~y `f`"), ("a `b", "-c` d~e x~y `f`")):
+            self.check([first, second], [first, vr.all_escaped(second)])
+
+    def test_table_needs_delimiter_and_matching_columns(self):
+        head = "| x` | b~c | d~e |"
+        for delim in (None, "| --- | --- |", "| --- | --- | --- | z", "| | | |"):
+            lines = ["", head] + ([delim] if delim else []) + ["| y | z | w |"]
+            self.check(lines, ["", "| x` | b\\~c | d\\~e |"] + lines[2:])
+
+    def test_table_rows_are_split_into_cells(self):
+        self.check(["", "| a | b | c |", "| --- | --- | --- |", "| x` | b~c d~e | y` |"],
+                   ["", "| a | b | c |", "| --- | --- | --- |", "| x` | `b~c` `d~e` | y` |"])
+        # 앞에 빈칸이 있는 | 줄은 표가 아닌 문단이라 백틱이 칸을 넘어 짝을 이룬다.
+        self.check(["x", "", " | a` | b~c d~e | f` |"], ["x", "", " | a` | b~c d~e | f` |"])
+
+    def test_every_risky_start(self):
+        for start, end in (("<?x", "?>"), ("<script>", "</script>"), ("<!X y", ">"), ("<![CDATA[", "]]>"), ("  <?x", "?>"),
+                           ("<SCRIPT>", "</SCRIPT>"), ("<!-- x", "-->"), ("<pre", "</pre>"), ("- [k]: u", "x")):
+            lines = [start, "", "| h | h | h |", "| --- | --- | --- |", "| " + end + " | a | b |", "| x` | b~c d~e | y` |"]
+            self.check(lines, [vr.all_escaped(line) for line in lines])
 
     def test_pipe_line_outside_table(self):
         # 나눔 줄이 없으면 표가 아니라 문단이라서 칸으로 나눠 볼 수 없다.
@@ -239,6 +329,8 @@ class RenderTest(unittest.TestCase):
         for line in text.split("\n"):
             for part in parts(line):
                 self.assertEqual(open_tildes(part), 0, line)
+        if CMARK:
+            self.assertNotIn("<del>", gfm(text))
         self.assertIn("- 맥: macOS `26.1~26.2`,", text)
         self.assertIn("- 실행 시각: 11:11부터 13:26까지.", text)
         self.assertIn('- `w~1`(iPhone 17, iOS 26.1): ``{"note": "88~92점 `a`"}``', text)
@@ -248,6 +340,36 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(len(numbers), 4)
         self.assertTrue(all(line.startswith("- `") for line in numbers), numbers)
         self.assertEqual(numbers[3], "- `" + self.prefix + self.fill + "\\`")
+
+    def test_line_breaks_in_data_are_guarded(self):
+        # json.dumps(ensure_ascii=False) 는 U+2028 을 그대로 두고 render 는 splitlines 로 줄을 나눈다. 막기는 나눈 줄을 봐야 한다.
+        with open(os.path.join(self.dir, "runs", "main", "metrics.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"kind": "note", "text": "x~y z~w" + chr(0x2028) + "- p~q r~s"}, ensure_ascii=False) + "\n")
+        text, _, _ = self.render()
+        self.assertIn("\n- p", text)
+        for line in text.split("\n"):
+            for part in parts(line):
+                self.assertEqual(open_tildes(part), 0, line)
+        if CMARK:
+            self.assertNotIn("<del>", gfm(text))
+
+    def test_failed_guard_keeps_old_doc(self):
+        # 막기에서 예외가 나면 문서를 비우지 않는다(막은 글을 다 만든 뒤에 파일을 연다).
+        doc = os.path.join(self.dir, "doc.md")
+        with open(doc, "w", encoding="utf-8") as f:
+            f.write("옛 문서\n")
+
+        def broken(lines):
+            raise RuntimeError("막기 실패")
+        guard = vr.no_strike_lines
+        vr.no_strike_lines = broken
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+                vr.cmd_render(self.dir, doc)
+        finally:
+            vr.no_strike_lines = guard
+        with open(doc, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "옛 문서\n")
 
     def test_guard_changes_no_verdict(self):
         text, printed, code = self.render()
@@ -322,7 +444,10 @@ class GfmTest(unittest.TestCase):
     TOKENS = ["a", "b", "1", "x", " ", " ", "~", "~", "~", "`", "`", "\\", "|", "<", ">", "'", '"', "(", ")", ":", "/", "@",
               ".", "-", "=", "?", ";", "h", "t", "p", "s", "<span>", "</span>", "<a title='`'>", "<i title=\"a~b\">",
               "<http://h/`>", "<http://a~b/>", "<x@y.z>", "<!--", "-->", "<!-- c~d -->", "<?x~y?>", "<!DOCTYPE z>",
-              "<![CDATA[~`]]>", "\\`", "\\|", "\\~", "``", "~~", "a~b", "88~92", "`c~d`", "`` e`f ``"]
+              "<![CDATA[~`]]>", "\\`", "\\|", "\\~", "``", "~~", "a~b", "88~92", "`c~d`", "`` e`f ``",
+              "*", "_", "&amp;", "[", "]", "!", "*1~2*", "_a~b_", "a~b&amp;c", "<a~b@c.d>",
+              "<![cdata[", "<!doctype z>", "<!DOCTYPE`>", "<!--->", "<a b=c`d>", "<a:b>", "a" * 33 + ":", "`" * 80, "`" * 81,
+              "http://h/`"]
     HEAD = "| " + " | ".join(f"h{i}" for i in range(8)) + " |\n|" + " --- |" * 8 + "\n"
 
     def body(self, rng, low, high):
@@ -338,7 +463,8 @@ class GfmTest(unittest.TestCase):
                 line, head = "x " + self.body(rng, 1, 14), ""
             page = gfm(head + vr.no_strike(line) + "\n")
             self.assertNotIn("<del>", page, line)
-            if not re.search(r"(?i)://|www\.", line):
+            # 맨 글 주소와 링크([글](주소), [글][이름])가 든 줄은 알려진 비용(주소 끊기, all_escaped)이 있어 보이는 글자를 견주지 않는다.
+            if not re.search(r"(?i)://|www\.|\]\(|\]\[", line):
                 self.assertEqual(visible(page), visible(gfm(head + line + "\n", strike=False)), line)
 
     def test_documents(self):
@@ -346,7 +472,7 @@ class GfmTest(unittest.TestCase):
         for _ in range(500):
             lines = []
             for _ in range(rng.randint(2, 5)):
-                kind, width = rng.randrange(6), rng.randint(1, 3)
+                kind, width = rng.randrange(9), rng.randint(1, 3)
                 if kind == 0:
                     lines.append("- " + self.body(rng, 1, 10))
                 elif kind == 1:
@@ -355,9 +481,21 @@ class GfmTest(unittest.TestCase):
                     lines.append("## " + self.body(rng, 1, 8))
                 elif kind == 3:
                     row = "| " + " | ".join(self.body(rng, 0, 5) for _ in range(width)) + " |"
-                    lines += ["", row, "|" + " --- |" * width, row, ""]
+                    head = rng.choice([row, row, row[:-2], row[:-2] + " \\|"])
+                    delim = "|" + " --- |" * rng.choice([width, width, width + 1, max(1, width - 1)])
+                    lines += rng.choice([[""], [""], []]) + [head, delim, row] + rng.choice([[], ["|"], ["| "]]) + [row, ""]
                 elif kind == 4:
                     lines.append("| " + self.body(rng, 0, 8) + " |")
+                elif kind == 5:
+                    label = rng.choice(["a`b", "x", "c~d", "e`f`g"])
+                    lines += [rng.choice(["> ", "1. ", "- - ", ""]) + "[" + label + "]: u", "",
+                              "x [y][" + label + "] " + self.body(rng, 1, 8)]
+                elif kind == 6:
+                    lines.append(rng.choice(["> ", "1. ", "  - ", "#a ", "####### a ", "-c", "a "]) + self.body(rng, 1, 8))
+                elif kind == 7:
+                    start, end = rng.choice([("<?x", "?>"), ("<script>", "</script>"), ("<!X y", ">"), ("<![CDATA[", "]]>"), ("<!-- x", "-->")])
+                    lines += [start, "", "| h | h |", "| --- | --- |", "| " + end + " | " + self.body(rng, 0, 5) + " |",
+                              "| " + self.body(rng, 1, 6) + " | " + self.body(rng, 1, 6) + " |"]
                 else:
                     lines.append("")
             self.assertNotIn("<del>", gfm("\n".join(vr.no_strike_lines(lines)) + "\n"), lines)

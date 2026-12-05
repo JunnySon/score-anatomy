@@ -297,7 +297,9 @@ class NoStrikeLinesTest(unittest.TestCase):
 
     def test_every_risky_start(self):
         for start, end in (("<?x", "?>"), ("<script>", "</script>"), ("<!X y", ">"), ("<![CDATA[", "]]>"), ("  <?x", "?>"),
-                           ("<SCRIPT>", "</SCRIPT>"), ("<!-- x", "-->"), ("<pre", "</pre>"), ("- [k]: u", "x")):
+                           ("<SCRIPT>", "</SCRIPT>"), ("<!-- x", "-->"), ("<pre", "</pre>"), ("<style>", "</style>"),
+                           ("<textarea>", "</textarea>"), ("<pre class=a>", "</pre>"), ("<script\ttype=x>", "</script>"),
+                           ("- [k]: u", "x"), ("* [k]: u", "x"), ("+ [k]: u", "x"), ("[k]: u", "x")):
             lines = [start, "", "| h | h | h |", "| --- | --- | --- |", "| " + end + " | a | b |", "| x` | b~c d~e | y` |"]
             self.check(lines, [vr.all_escaped(line) for line in lines])
 
@@ -512,7 +514,8 @@ class GfmTest(unittest.TestCase):
                 elif kind == 6:
                     lines.append(rng.choice(["> ", "1. ", "  - ", "#a ", "####### a ", "-c", "a "]) + self.body(rng, 1, 8))
                 elif kind == 7:
-                    start, end = rng.choice([("<?x", "?>"), ("<script>", "</script>"), ("<!X y", ">"), ("<![CDATA[", "]]>"), ("<!-- x", "-->")])
+                    start, end = rng.choice([("<?x", "?>"), ("<script>", "</script>"), ("<!X y", ">"), ("<![CDATA[", "]]>"), ("<!-- x", "-->"),
+                                             ("<style>", "</style>"), ("<textarea>", "</textarea>"), ("<pre class=a>", "</pre>")])
                     lines += [start, "", "| h | h |", "| --- | --- |", "| " + end + " | " + self.body(rng, 0, 5) + " |",
                               "| " + self.body(rng, 1, 6) + " | " + self.body(rng, 1, 6) + " |"]
                 else:

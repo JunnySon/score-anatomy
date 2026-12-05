@@ -296,7 +296,10 @@ class NoStrikeLinesTest(unittest.TestCase):
                               (["", "|" + " a |" * 65535, "|" + " --- |" * 65535], False),
                               (wide + ["| x |"] * 128, True), (wide + ["| x |"] * 129, False),
                               (wide + ["| x |"] * 128 + ["|" + " x |" * 4096], False),
-                              (wide + ["|" + " x |" * 8194] + ["| x |"] * 129, False)):
+                              (wide + ["|" + " x |" * 8194] + ["| x |"] * 129, False),
+                              # 머리 줄보다 칸이 많은 줄은 채운 수를 늘리지도 않고, 채운 수는 표마다 새로 센다.
+                              (wide + ["|" + " x |" * 8194] + ["| x |"] * 128, True),
+                              (wide + ["| x |"] * 128 + ["", "x", "", "| a | b |", "| --- | --- |", "| y |"], True)):
             out = vr.no_strike_lines(lines + [last, ""])
             self.assertEqual(out[-2], "| `p | `b~c` `d~e` |" if inside else "| `p | b\\~c d\\~e |", (len(lines), inside))
             if CMARK:
@@ -338,7 +341,7 @@ class NoStrikeLinesTest(unittest.TestCase):
                 self.assertEqual((visible(page), links(page)), (visible(orig), links(orig)), lines)
         # 할 일 목록 상자 뒤의 정의는 GitHub 이 상자를 블록을 읽을 때 떼면 정의다. 어느 쪽으로 읽어도 원래와 같아야 한다.
         for lines in (["- [ ] [a~b]: /u", "", "see [a~b] `"], ["- [x] [a]: /u~v", "", "see [a]"], ['* [X] [a]: /u "t~x"', "", "see [a]"],
-                      ["1. [ ] [k]: /p/a~b", "", "see [k]"]):
+                      ["1. [ ] [k]: /p/a~b", "", "see [k]"], ["- [ ]\t[a]: /u~v", "", "see [a]"], ["* [x]\t[a~b]: /u", "", "see [a~b] `"]):
             self.check(lines, [vr.all_escaped(line) for line in lines])
             for task in (False, True) if CMARK else ():
                 page = gfm("\n".join(vr.no_strike_lines(lines)) + "\n", tasklist=task)
@@ -349,7 +352,8 @@ class NoStrikeLinesTest(unittest.TestCase):
         self.check(lines, [vr.all_escaped(line) for line in lines])
         if CMARK:
             page = gfm("\n".join(vr.no_strike_lines(lines)) + "\n", footnotes=True)
-            self.assertEqual(visible(page), visible(gfm("\n".join(lines) + "\n", strike=False, footnotes=True)))
+            orig = gfm("\n".join(lines) + "\n", strike=False, footnotes=True)
+            self.assertEqual((visible(page), links(page)), (visible(orig), links(orig)))
         # 글 가운데나 코드 표기와 주석 안의 ]:, 이름을 닫는 첫 ] 뒤에 : 가 오지 않는 줄(빈칸 없이 이름이 붙은 할 일 상자 포함),
         # 빈 줄 너머의 ]:, 표 줄은 정의가 아니므로 줄마다 막는다.
         for lines, expected in ((["x `a]: b~c` d~e"], ["x `a]: b~c` `d~e`"]), (["x `[a]: b~c` d~e"], ["x `[a]: b~c` `d~e`"]),

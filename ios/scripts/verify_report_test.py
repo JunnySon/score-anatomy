@@ -128,6 +128,20 @@ class NoStrikeTest(unittest.TestCase):
                 self.assertNotIn("<del>", page, line)
                 self.assertEqual(visible(page), visible(gfm("| h |\n| --- |\n" + line + "\n", strike=False)), line)
 
+    def test_mail_in_word_keeps_link(self):
+        # 감싸면 GitHub 이 맨 메일 주소에 거는 링크가 코드 표기 안에서 사라지므로 @ 가 든 물결표 낱말이 있으면 백슬래시로 막는다.
+        # 칸에서는 \| 를 | 로 바꾼 글로 보므로 \| 옆의 낱말도 그렇다.
+        for line, expected in (("- 연락 x@y.z~1 와 a~b", "- 연락 x@y.z\\~1 와 a\\~b"),
+                               ("| a~b\\| x@y.z~1 |", "| a\\~b\\| x@y.z\\~1 |"),
+                               ("| ~\\|b@c.da~b |", "| \\~\\|b@c.da\\~b |")):
+            self.check(line, expected)
+            if CMARK:
+                head = "| h |\n| --- |\n" if line.startswith("|") else ""
+                page, orig = gfm(head + expected + "\n"), gfm(head + line + "\n", strike=False)
+                self.assertNotIn("<del>", page, line)
+                self.assertIn('href="mailto:', page, line)
+                self.assertEqual((visible(page), links(page)), (visible(orig), links(orig)), line)
+
     def test_word_with_backslash_is_not_wrapped(self):
         # 감싸면 백슬래시가 코드 표기 안에서 글자로 보인다. 칸에서는 GitHub 처럼 \| 를 | 로 바꾼 글로 보므로 \| 앞 낱말에는
         # 백슬래시가 없어 감싸고, \| 는 코드 표기 밖에 그대로 남아 칸이 갈라지지 않는다.
@@ -547,14 +561,15 @@ def links(page):
 @unittest.skipUnless(CMARK, "이 맥에 cmark-gfm 0.29.0.gfm.13 이 없다")
 class GfmTest(unittest.TestCase):
     """GitHub 과 같게 그리는 cmark-gfm 으로, 정해진 씨앗으로 지어낸 줄과 문서를 막은 뒤 그려 본다. 취소선(<del>)이 없어야 하고,
-    줄 하나는 주소(:// 나 www.)와 링크(]( 나 ][)가 없으면 보이는 글자와 표 칸이 물결표를 글자로 본 원래 줄과 같아야 한다."""
+    줄 하나는 주소(:// 나 www.)와 링크(]( 나 ][)가 없으면 보이는 글자, 표 칸, 링크(자동 링크와 맨 메일 주소)가 물결표를 글자로
+    본 원래 줄과 같아야 한다."""
     TOKENS = ["a", "b", "1", "x", " ", " ", "~", "~", "~", "`", "`", "\\", "|", "<", ">", "'", '"', "(", ")", ":", "/", "@",
               ".", "-", "=", "?", ";", "h", "t", "p", "s", "<span>", "</span>", "<a title='`'>", "<i title=\"a~b\">",
               "<http://h/`>", "<http://a~b/>", "<x@y.z>", "<!--", "-->", "<!-- c~d -->", "<?x~y?>", "<!DOCTYPE z>",
               "<![CDATA[~`]]>", "\\`", "\\|", "\\~", "``", "~~", "a~b", "88~92", "`c~d`", "`` e`f ``",
               "*", "_", "&amp;", "[", "]", "!", "*1~2*", "_a~b_", "a~b&amp;c", "<a~b@c.d>",
               "<![cdata[", "<!doctype z>", "<!DOCTYPE`>", "<!--->", "<a b=c`d>", "<a:b>", "a" * 33 + ":", "`" * 80, "`" * 81,
-              "http://h/`", "<http://h/", "<q`", "](", "][", "<a\\|`b@c.d>", "\\|`"]
+              "http://h/`", "<http://h/", "<q`", "](", "][", "<a\\|`b@c.d>", "\\|`", "x@y.z", "a~b\\|"]
     HEAD = "| " + " | ".join(f"h{i}" for i in range(8)) + " |\n|" + " --- |" * 8 + "\n"
 
     def body(self, rng, low, high):
@@ -570,9 +585,11 @@ class GfmTest(unittest.TestCase):
                 line, head = "x " + self.body(rng, 1, 14), ""
             page = gfm(head + vr.no_strike(line) + "\n")
             self.assertNotIn("<del>", page, line)
-            # 맨 글 주소와 링크([글](주소), [글][이름])가 든 줄은 알려진 비용(주소 끊기, all_escaped)이 있어 보이는 글자를 견주지 않는다.
+            # 맨 글 주소와 링크([글](주소), [글][이름])가 든 줄은 알려진 비용(주소 끊기, all_escaped)이 있어 보이는 글자와 링크를
+            # 견주지 않는다.
             if not re.search(r"(?i)://|www\.|\]\(|\]\[", line):
-                self.assertEqual(visible(page), visible(gfm(head + line + "\n", strike=False)), line)
+                orig = gfm(head + line + "\n", strike=False)
+                self.assertEqual((visible(page), links(page)), (visible(orig), links(orig)), line)
 
     def test_documents(self):
         rng = random.Random(2)

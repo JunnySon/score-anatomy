@@ -455,7 +455,7 @@
 
 - 같은 preflight-xcode-64 실행의 iPhone 17 / 0.3.4와 iPhone 16 / 0.3.3은 시뮬레이터만 켜고 xcodebuild를 시작하기 전에 실행 전체가 멈춰 끝났어요(22:31:37~22:33:41, 0회).
 - 측정 누름 전에 멈춘 두 시도(baselines의 0.3.4 iPhone 16 mark419 5회차, continue-iphone16-0.3.3-1의 0.3.3 iPhone 16 mark419 1회차)는 회차 원본이 없어서 결과 표와 버전 차이 표에 넣지 않았고, 다음 실행에서 그 회차부터 다시 쟀어요. 두 표의 이 두 회차는 다시 잰 원본이에요. 먼저 멈춘 baselines 실행이 남긴 0.3.4 iPhone 16 mark419 1~4회차는 두 표에 들어가요.
-- GPT 세션은 두 기기를 일부 시간 함께 돌렸어요. 측정 누름 구간(회차 원본의 gestureStart부터 settledAt까지, 누르기 시작부터 결과를 읽기 전까지)이 다른 기기의 xcodebuild 실행 구간(ios/build 아래 attempt.json의 xcodeStarted부터 xcodeEnded까지, 소수 초까지)과 겹친 회차는 0.3.3 iPhone 17이 72/90회(mark419 12, key678-67 30, mark290 30), 0.3.4 iPhone 16이 76/90회(mark419 30, key678-67 30, mark290 16), 0.3.4 iPhone 17이 14/90회(mark419 14), 0.3.3 iPhone 16이 0/90회예요. 0.3.3 iPhone 17 mark419 2회차는 iPhone 16의 xcodebuild가 끝나기 0.19초 전에 누르기 시작해 겹친 회차로 셌어요. 실행.json의 초 단위 시각으로 세면 0.3.3 iPhone 17은 71/90회(mark419 11)예요. 입력이 빠진 다섯 회차 가운데 셋은 겹친 회차, 둘은 겹치지 않은 회차였어요.
+- GPT 세션은 두 기기를 일부 시간 함께 돌렸어요. 측정 누름 구간(회차 원본의 gestureStart부터 settledAt까지, 누르기 시작부터 결과를 읽기 전까지)이 다른 기기의 xcodebuild 실행 구간(ios/build 아래 attempt.json의 xcodeStarted부터 xcodeEnded까지, 소수 초 단위)과 겹친 회차는 0.3.3 iPhone 17이 72/90회(mark419 12, key678-67 30, mark290 30), 0.3.4 iPhone 16이 76/90회(mark419 30, key678-67 30, mark290 16), 0.3.4 iPhone 17이 14/90회(mark419 14), 0.3.3 iPhone 16이 0/90회예요. 0.3.3 iPhone 17 mark419 2회차는 iPhone 16의 xcodebuild가 끝나기 0.19초 전에 누르기 시작해 겹친 회차로 셌어요. 실행.json의 초 단위 시각으로 세면 0.3.3 iPhone 17은 71/90회(mark419 11)예요. 입력이 빠진 다섯 회차 가운데 셋은 겹친 회차, 둘은 겹치지 않은 회차였어요.
 - 원본: [0.3.3 회차 원본 180개](ios_누름기록/지시서7-비교-2026-11-29/0.3.3/), [0.3.4 회차 원본 180개](ios_누름기록/지시서7-비교-2026-11-29/0.3.4/), [실행 목록](ios_누름기록/지시서7-비교-2026-11-29/실행.json)
 
 

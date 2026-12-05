@@ -23,6 +23,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import string
 import struct
 import subprocess
 import sys
@@ -1144,8 +1145,21 @@ def esc(text):
     return str(text).replace("|", "/").replace("\n", " ")
 
 
-# 코드 표기(백틱 사이). 여는 백틱과 닫는 백틱의 수가 같아야 한다(CommonMark).
-CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+# GitHub(cmark-gfm 0.29.0.gfm.13, GFM 0.29)이 코드 표기와 같은 차례로 읽는 덩어리. 그 안의 물결표는 취소선이 되지 않는다.
+# 여는 HTML 태그, 닫는 HTML 태그, 주소 자동 링크, 메일 자동 링크는 정규식으로 보고 주석, CDATA, 처리 명령, 선언은 html_end 가
+# 본다. 줄 하나만 보므로 줄바꿈은 없다.
+HTML_ATTR = r"[ \t\v\f\r]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\v\f\r]*=[ \t\v\f\r]*(?:[^ \t\v\f\r\"'=<>`]+|'[^']*'|\"[^\"]*\"))?"
+HTML_TAG = re.compile(rf"<[A-Za-z][A-Za-z0-9-]*(?:{HTML_ATTR})*[ \t\v\f\r]*/?>|</[A-Za-z][A-Za-z0-9-]*[ \t\v\f\r]*>")
+# 선언은 <! 뒤에 대문자, 빈칸, > 가 아닌 글자가 오고 > 에서 닫힌다.
+HTML_DECL = re.compile(r"<![A-Z]+[ \t\v\f\r]+[^>]*")
+AUTOLINK = re.compile(
+    r"<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\x00-\x20<>]*>"
+    r"|<[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*>")
+# GitHub 은 맨 글의 http://, https://, ftp://, www. 주소를 날 글 그대로 링크로 만든다(GFM 확장 자동 링크). 그 안의 백틱,
+# 백슬래시, 물결표는 글자라서 덩어리 나눔이 어긋난다. 물결표가 든 줄에서는 : 과 // 사이, www 와 . 사이에 백슬래시를 넣어
+# 링크가 되지 않게 한다(보이는 글자는 같다).
+EXT_LINK = re.compile(r"(?i):(?=//)|www(?=\.)")
 # 물결표가 든 낱말(빈칸, 백틱, 따옴표, 괄호, 쉼표, 쌍반점, 세로 막대에서 끊는다).
 # 낱말의 첫 글자에서만 맞춰 보므로 아주 긴 낱말도 한 번만 훑는다.
 TILDE_WORD = re.compile(r"(?<![^\s`'\"()\[\]{}<>,;|])[^\s`'\"()\[\]{}<>,;|~]*~[^\s`'\"()\[\]{}<>,;|]*")
@@ -1171,7 +1185,7 @@ def md_code(text):
 
 def no_strike(line):
     """GitHub 은 한 문단이나 표 칸에 맨 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
-    코드 표기 밖에 남은 물결표(자료에서 온 글)는 그 낱말을 코드 표기로 감싼다.
+    코드 표기, HTML, 자동 링크 밖에 남은 물결표(자료에서 온 글)는 막는다(no_strike_text).
     표 줄은 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다(자료의 세로 막대는 esc 가 바꿔 둔다).
     render 가 쓰는 줄 가운데 세로 막대로 시작하는 줄은 모두 표 줄이다."""
     if "~" not in line:
@@ -1181,28 +1195,152 @@ def no_strike(line):
     return no_strike_text(line)
 
 
+def run_end(text, j, d):
+    """j 부터 d 가 아닌 글자, d 와 d 가 아닌 글자, d 두 개와 > 가 아닌 글자를 차례로 먹고 막힌 곳을 돌려준다.
+    GitHub 이 주석(d 는 -)과 CDATA(d 는 ])의 글을 읽는 방식이다. 막힌 곳이 d, d, > 로 시작해야 닫힌 것이다."""
+    while j < len(text):
+        if text[j] != d:
+            j += 1
+        elif j + 1 < len(text) and text[j + 1] != d:
+            j += 2
+        elif j + 2 < len(text) and text[j + 2] != ">":
+            j += 3
+        else:
+            break
+    return j
+
+
+def html_end(text, i, skip):
+    """text[i] 의 < 에서 시작하는 자동 링크나 HTML 의 끝 위치, 없으면 0. cmark-gfm 의 handle_pointy_brace 를 따른다.
+    주소 자동 링크, 메일 자동 링크, HTML 차례로 본다. 주석, CDATA, 처리 명령, 선언이 닫히지 않으면 그 종류를 skip 에 적고
+    같은 문단(표 칸)의 뒤에서는 더 찾지 않는다. 닫히지 않은 주석 뒤에서는 <! 로 시작하는 것을 모두 찾지 않는다."""
+    m = AUTOLINK.match(text, i)
+    if m:
+        return m.end()
+    if len(text) - i < 3:
+        return 0
+    if text.startswith("<!", i) and "comment" not in skip:
+        if text.startswith("<!--", i):
+            if text.startswith(">", i + 4):
+                return i + 5
+            if text.startswith("->", i + 4):
+                return i + 6
+            j = run_end(text, i + 4, "-")
+            if text.startswith("-->", j):
+                return j + 3
+            skip.add("comment")
+        elif text.startswith("<![", i):
+            if "cdata" not in skip and text[i + 3:i + 9].upper() == "CDATA[":
+                j = run_end(text, i + 9, "]")
+                if text.startswith("]]>", j):
+                    return j + 3
+                skip.add("cdata")
+        elif "decl" not in skip:
+            m = HTML_DECL.match(text, i)
+            if m and text.startswith(">", m.end()):
+                return m.end() + 1
+            if m:
+                skip.add("decl")
+        return 0
+    if text.startswith("<?", i):
+        if "pi" not in skip:
+            # ? 가 아닌 글자, ? 와 > 가 아닌 글자를 차례로 먹는다. 막힌 곳이 ?> 여야 닫힌 것이다.
+            j = i + 2
+            while j < len(text):
+                if text[j] != "?":
+                    j += 1
+                elif j + 1 < len(text) and text[j + 1] != ">":
+                    j += 2
+                else:
+                    break
+            if text.startswith("?>", j):
+                return j + 2
+            skip.add("pi")
+        return 0
+    m = HTML_TAG.match(text, i)
+    return m.end() if m else 0
+
+
+def inline_pieces(text):
+    """text 를 GitHub 처럼 왼쪽부터 훑어 [글, 덩어리, 글, ..., 글] 로 나눈다. 덩어리는 코드 표기, HTML, 자동 링크다.
+    백슬래시 뒤 문장 부호는 글자라서 코드 표기나 HTML 을 열지 않는다. 코드 표기는 길이가 같은 다음 백틱 줄에서 닫히고
+    (그 사이의 백슬래시는 글자다), 닫는 줄이 없거나 여는 줄이 80개보다 길면 그 백틱 줄은 글자다.
+    GitHub 은 닫는 줄을 찾으며 지나간 백틱 줄의 자리를 길이별로 적어 두고(last), 한 번 끝까지 찾은 뒤(scanned)에는 적힌 자리가
+    여는 줄 앞이면 찾지 않고 닫는 줄이 없다고 본다. 나중에 일찍 찾은 줄이 그 자리를 앞으로 당겨 놓으면 닫는 줄이 있어도 못 찾는데
+    (x `` e`f ``` z~w` `c~d` 의 `c~d` 는 코드 표기가 아니다), 이것도 그대로 따른다."""
+    pieces, start, i, skip, last, scanned = [], 0, 0, set(), {}, False
+    while i < len(text):
+        c, end = text[i], 0
+        if c == "\\" and i + 1 < len(text) and text[i + 1] in string.punctuation:
+            i += 2
+            continue
+        if c == "`":
+            j = i
+            while j < len(text) and text[j] == "`":
+                j += 1
+            if j - i <= 80 and not (scanned and last.get(j - i, 0) <= j):
+                k = text.find("`", j)
+                while k >= 0:
+                    e = k
+                    while e < len(text) and text[e] == "`":
+                        e += 1
+                    if e - k <= 80:
+                        last[e - k] = k
+                    if e - k == j - i:
+                        end = e
+                        break
+                    k = text.find("`", e)
+                scanned = scanned or not end
+            if not end:
+                i = j
+                continue
+        elif c == "<":
+            end = html_end(text, i, skip)
+        if end:
+            pieces += [text[start:i], text[i:end]]
+            start = i = end
+        else:
+            i += 1
+    pieces.append(text[start:])
+    return pieces
+
+
+def no_link(text):
+    return EXT_LINK.sub(lambda m: m.group(0) + "\\", text)
+
+
+def all_escaped(text):
+    """모든 물결표 앞에 백슬래시를 두고 주소를 끊는다. 코드 표기와 HTML 안에서도 그렇게 하므로 덩어리 나눔에 기대지 않고
+    취소선을 막는다(코드 표기 안에서는 그 백슬래시가 보인다)."""
+    return no_link(OPEN_TILDE.sub(r"\1\\~", text)) if "~" in text else text
+
+
 def no_strike_text(text):
-    """문단 한 줄이나 표 칸 하나. 짝 없는 백틱이 있거나 낱말이 코드 표기에 붙어 있으면 감싼 백틱이 엉키므로,
-    그때는 코드 표기로 감싸지 않고 물결표 앞에 백슬래시를 둔다."""
+    """문단 한 줄이나 표 칸 하나. 덩어리(inline_pieces) 밖에서 물결표가 든 낱말을 코드 표기로 감싼다.
+    짝 없는 백틱이나 백슬래시 뒤 백틱이 있거나, 낱말이 덩어리나 < 에 붙어 있으면 감싼 백틱이 엉키고, 낱말에 백슬래시가 있으면
+    코드 표기 안에서 그 백슬래시가 글자로 보인다. 그때는 감싸지 않고 덩어리 밖의 물결표 앞에만 백슬래시를 둔다
+    (GitHub 에서 보이는 글자는 같고, 코드 표기 안의 글은 손대지 않는다). 덩어리 밖의 주소는 no_link 로 끊는다.
+    마크다운 링크와 그림([글](주소))은 주소 안의 백틱을 글자로 읽어 덩어리 나눔을 믿을 수 없으므로, 덩어리 밖에 ]( 가 있으면
+    all_escaped 로 막는다."""
     if "~" not in text:
         return text
-    if "\\`" in text:
-        # 백슬래시 뒤 백틱은 GitHub 에서 코드 표기를 열지 않아서 CODE_SPAN 으로는 코드 표기를 가릴 수 없다.
-        # 물결표를 모두 막는다(코드 표기 안의 물결표였다면 백슬래시가 보이지만 취소선은 생기지 않는다).
-        return OPEN_TILDE.sub(r"\1\\~", text)
-    pieces, last = [], 0
-    for m in CODE_SPAN.finditer(text):
-        pieces += [text[last:m.start()], m.group(0)]
-        last = m.end()
-    pieces.append(text[last:])
+    pieces = inline_pieces(text)
     plain = pieces[0::2]
+    if any("](" in p for p in plain):
+        return all_escaped(text)
     tangled = any("`" in p for p in plain) or any(
-        (i > 0 and m.start() == 0) or (i < len(plain) - 1 and m.end() == len(p))
+        "\\" in m.group(0) or p[m.start() - 1:m.start()] == "<" or (i > 0 and m.start() == 0)
+        or (i < len(plain) - 1 and m.end() == len(p))
         for i, p in enumerate(plain) for m in TILDE_WORD.finditer(p))
 
-    def fix(m):
-        return OPEN_TILDE.sub(r"\1\\~", m.group(0)) if tangled else md_code(m.group(0))
-    pieces[0::2] = [TILDE_WORD.sub(fix, p) for p in plain]
+    def fix(p):
+        out, last = [], 0
+        for m in TILDE_WORD.finditer(p):
+            word = no_link(OPEN_TILDE.sub(r"\1\\~", m.group(0))) if tangled else md_code(m.group(0))
+            out += [no_link(p[last:m.start()]), word]
+            last = m.end()
+        return "".join(out) + no_link(p[last:])
+    pieces[0::2] = [fix(p) for p in plain]
     return "".join(pieces)
 
 

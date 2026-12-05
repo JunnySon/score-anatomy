@@ -37,7 +37,7 @@ xcodebuild -project ios/ScoreAnatomy.xcodeproj -scheme ScoreAnatomy -configurati
 | `ScoreAnatomyUITests` | 화면 테스트(XCUITest). 빠른 누름(FastTapTests), 3-2 되풀이 재기(HeldDoubleTapTests, 기록용), 받기 화면(RemoteFetchTests), 웹에서 고친 화면(WebFixScreenTests), Release 와 Debug 의 모양 비교(LookTests)도 여기 있어요 |
 | `scripts/verify.sh` | 자동 검증 전체. 결과는 docs/ios_검증결과.md |
 | `scripts/verify_report.py` | verify.sh 의 도우미. 테스트 결과를 읽고, 소스와 앱 꾸러미를 검사하고, docs/ios_검증결과.md 를 써요. 결과 문서에 옮기는 자료의 물결표는 GitHub 에서 취소선이 되지 않게 막아요 |
-| `scripts/verify_report_test.py` | verify_report.py 가 결과 문서를 쓰는 규칙(범위 쓰기, 물결표 막기, 가짜 결과 폴더로 render 전체)의 단위 테스트(빌드 없이). 이 맥에 cmark-gfm 0.29.0.gfm.13(`/usr/lib/libcmark-gfm.dylib`)이 있으면 그것으로 그려 취소선이 없는지도 봐요. verify.sh 는 부르지 않아요. 돌릴 때는 `python3 -B ios/scripts/verify_report_test.py` |
+| `scripts/verify_report_test.py` | verify_report.py 가 결과 문서를 쓰는 규칙(범위 쓰기, 물결표 막기, 가짜 결과 폴더로 render 전체)의 단위 테스트(빌드 없이). macOS 의 cmark-gfm 0.29.0.gfm.13(`/usr/lib/libcmark-gfm.dylib`, 시스템 라이브러리 캐시에 있어 ls 로는 보이지 않아도 열려요)을 열 수 있으면, 그것으로 그려 취소선이 없는지와 줄의 보이는 글자, 표 칸이 그대로인지도 봐요(못 열면 GfmTest 만 건너뛰어요). verify.sh 는 부르지 않아요. 혼자 돌릴 때는 `python3 -B ios/scripts/verify_report_test.py` |
 | `scripts/sync_version.py` | 앱 버전(project.yml 의 MARKETING_VERSION)을 웹 묶음의 버전(manifest.json 의 version)에 맞춰요. `--check` 는 견주기만 해요 |
 | `scripts/exam_key.py` | 빌드 단계가 불러요. exam-data/public-key.txt 를 앱에 넣고, Release 앱에 테스트 전용 키가 있으면 빌드를 실패시켜요. Release 로 시험용 빌드(build-for-testing)를 할 때는 빌드 설정 `SA_KEY_SCAN_TEST_BUILD=YES` 를 줘요(verify.sh 가 줘요) |
 | `scripts/exam_key_test.py` | exam_key.py 의 검사 규칙 단위 테스트(빌드 없이). verify 19번이 빌드 단계와 같은 Xcode 의 python3 로 돌려요. 혼자 돌릴 때는 `xcrun python3 -B ios/scripts/exam_key_test.py` |

@@ -3,8 +3,9 @@
 
 GitHub 은 한 문단이나 표 칸에 코드 표기 밖 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
 기대 출력은 이 맥의 cmark-gfm 0.29.0.gfm.13 으로 그려 취소선이 없음을 확인한 것이다. 이 라이브러리가 GitHub 과 같게 그린다는
-것은 2026-12-05 에 GitHub 의 /markdown 과 함께 300줄을 그려 견줘 확인했다. 그 라이브러리를 읽을 수 있으면 GfmTest 가 직접
-그려 보고, 없으면 GfmTest 만 건너뛴다. RenderTest 는 가짜 verify 폴더로 render 전체를 돌린다.
+것은 2026-12-05 에 GitHub 의 /markdown 과 함께 300줄을 그려 견줘 확인했다. 그 라이브러리를 읽을 수 있으면 GfmTest 와 다른
+시험 몇이 직접 그려 취소선이 없는지 본다. 없으면 GfmTest 를 건너뛰고, 다른 시험은 그려 보지 않고 기대 출력만 견준다.
+RenderTest 는 가짜 verify 폴더로 render 전체를 돌린다.
 verify.sh 는 이 테스트를 부르지 않는다. 혼자 돌릴 때: python3 -B ios/scripts/verify_report_test.py
 """
 import contextlib
@@ -292,7 +293,7 @@ class NoStrikeLinesTest(unittest.TestCase):
     def test_table_rows_are_split_into_cells(self):
         self.check(["", "| a | b | c |", "| --- | --- | --- |", "| x` | b~c d~e | y` |"],
                    ["", "| a | b | c |", "| --- | --- | --- |", "| x` | `b~c` `d~e` | y` |"])
-        # 앞에 빈칸이 있는 | 줄은 표가 아닌 문단이라 백틱이 칸을 넘어 짝을 이룬다.
+        # 나눔 줄이 없어 표가 아닌 문단이라 백틱이 칸을 넘어 짝을 이룬다. 앞에 빈칸이 있어 표 밖 | 줄이 아닌 문단 줄로 막는다.
         self.check(["x", "", " | a` | b~c d~e | f` |"], ["x", "", " | a` | b~c d~e | f` |"])
 
     def test_every_risky_start(self):
@@ -461,7 +462,7 @@ def visible(page):
 @unittest.skipUnless(CMARK, "이 맥에 cmark-gfm 0.29.0.gfm.13 이 없다")
 class GfmTest(unittest.TestCase):
     """GitHub 과 같게 그리는 cmark-gfm 으로, 정해진 씨앗으로 지어낸 줄과 문서를 막은 뒤 그려 본다. 취소선(<del>)이 없어야 하고,
-    줄 하나는 맨 글 주소(GFM 확장 자동 링크)가 없으면 보이는 글자와 표 칸이 물결표를 글자로 본 원래 줄과 같아야 한다."""
+    줄 하나는 주소(:// 나 www.)와 링크(]( 나 ][)가 없으면 보이는 글자와 표 칸이 물결표를 글자로 본 원래 줄과 같아야 한다."""
     TOKENS = ["a", "b", "1", "x", " ", " ", "~", "~", "~", "`", "`", "\\", "|", "<", ">", "'", '"', "(", ")", ":", "/", "@",
               ".", "-", "=", "?", ";", "h", "t", "p", "s", "<span>", "</span>", "<a title='`'>", "<i title=\"a~b\">",
               "<http://h/`>", "<http://a~b/>", "<x@y.z>", "<!--", "-->", "<!-- c~d -->", "<?x~y?>", "<!DOCTYPE z>",

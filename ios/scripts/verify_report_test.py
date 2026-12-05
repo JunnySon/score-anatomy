@@ -6,6 +6,7 @@ verify.sh 는 이 테스트를 부르지 않는다. 혼자 돌릴 때: python3 -
 """
 import os
 import re
+import string
 import sys
 import time
 import unittest
@@ -17,13 +18,30 @@ import verify_report as vr  # noqa: E402
 
 
 def open_tildes(text):
-    """코드 표기 밖에서 백슬래시로 막지 않은 물결표 수(GitHub 이 취소선 짝으로 쓸 수 있는 것)."""
-    return len(vr.OPEN_TILDE.findall(vr.CODE_SPAN.sub("", text)))
+    """GitHub 이 취소선 짝으로 쓸 수 있는 물결표 수. 모듈의 정규식을 쓰지 않고 CommonMark 대로 훑는다.
+    백슬래시 뒤 문장 부호는 글자이고, 백틱 줄은 길이가 같은 다음 백틱 줄까지 코드 표기이며, 짝이 없으면 글자다."""
+    count, i = 0, 0
+    while i < len(text):
+        if text[i] == "\\" and i + 1 < len(text) and text[i + 1] in string.punctuation:
+            i += 2
+        elif text[i] == "`":
+            j = i
+            while j < len(text) and text[j] == "`":
+                j += 1
+            run = text[i:j]
+            k = text.find(run, j)
+            while k != -1 and (text[k - 1] == "`" or text[k + len(run):k + len(run) + 1] == "`"):
+                k = text.find(run, k + 1)
+            i = j if k == -1 else k + len(run)
+        else:
+            count += text[i] == "~"
+            i += 1
+    return count
 
 
 def parts(line):
-    """GitHub 이 따로 보는 덩어리. 표 줄이면 칸마다, 아니면 줄 하나."""
-    return line.split("|") if line.lstrip().startswith("|") else [line]
+    """GitHub 이 따로 보는 덩어리. 표 줄이면 칸마다(앞에 백슬래시가 없는 세로 막대에서 나눔), 아니면 줄 하나."""
+    return re.split(r"(?<!\\)\|", line) if line.lstrip().startswith("|") else [line]
 
 
 class MdCodeTest(unittest.TestCase):
@@ -69,6 +87,15 @@ class NoStrikeTest(unittest.TestCase):
         self.check("`a b\\~c d~e", "`a b\\~c d\\~e")
         self.check("`a b\\\\~c", "`a b\\\\\\~c")
 
+    def test_escaped_backtick_blocks_every_tilde(self):
+        # 백슬래시 뒤 백틱은 코드 표기를 열지 않는다.
+        self.check("메시지 \\`a~b~c`", "메시지 \\`a\\~b\\~c`")
+        self.check("| x | \\`a~b~c` | y |", "| x | \\`a\\~b\\~c` | y |")
+
+    def test_escaped_pipe_does_not_split_cell(self):
+        line = "| x | `a\\|b~c~d` | y |"
+        self.check(line, line)
+
     def test_long_word_is_quick(self):
         line = "x" * 50000 + " a~b"
         start = time.monotonic()
@@ -83,6 +110,14 @@ class SpanTest(unittest.TestCase):
         self.assertEqual(vr.span("0.39", "0.40", "초"), "0.39초부터 0.40초까지")
         self.assertEqual(vr.span("0.38", "0.38", "초"), "0.38초")
         self.assertNotIn("~", vr.span(1, 2))
+
+    def test_rhythm_numbers_use_span(self):
+        rows = [{"kind": "rhythm", "case": "lock", "gaps": [0.381, 0.384], "madeClicks": []},
+                {"kind": "rhythm", "case": "last-item", "gaps": [0.37, 0.4], "madeClicks": []}]
+        text = vr.rhythm_numbers(rows)
+        self.assertIn("9번 고친 뒤 이어 누름: 실제 간격 0.38초, 채운 누름 0개", text)
+        self.assertIn("마지막 문항 뒤 이어 누름: 실제 간격 0.37초부터 0.40초까지, 채운 누름 0개", text)
+        self.assertNotIn("~", text)
 
 
 if __name__ == "__main__":

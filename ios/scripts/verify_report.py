@@ -1151,6 +1151,8 @@ CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 TILDE_WORD = re.compile(r"(?<![^\s`'\"()\[\]{}<>,;|])[^\s`'\"()\[\]{}<>,;|~]*~[^\s`'\"()\[\]{}<>,;|]*")
 # 앞에 백슬래시가 없거나 짝수 개인 물결표(백슬래시가 홀수 개면 이미 막혀 있다).
 OPEN_TILDE = re.compile(r"(?<!\\)((?:\\\\)*)~")
+# 표 줄의 칸 나눔(GitHub 은 앞에 백슬래시가 있는 세로 막대에서는 나누지 않는다).
+TABLE_PIPE = re.compile(r"(?<!\\)\|")
 
 
 def span(a, b, unit=""):
@@ -1170,11 +1172,12 @@ def md_code(text):
 def no_strike(line):
     """GitHub 은 한 문단이나 표 칸에 맨 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
     코드 표기 밖에 남은 물결표(자료에서 온 글)는 그 낱말을 코드 표기로 감싼다.
-    표 줄은 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다(자료의 세로 막대는 esc 가 바꿔 둔다)."""
+    표 줄은 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다(자료의 세로 막대는 esc 가 바꿔 둔다).
+    render 가 쓰는 줄 가운데 세로 막대로 시작하는 줄은 모두 표 줄이다."""
     if "~" not in line:
         return line
     if line.lstrip().startswith("|"):
-        return "|".join(no_strike_text(cell) for cell in line.split("|"))
+        return "|".join(no_strike_text(cell) for cell in TABLE_PIPE.split(line))
     return no_strike_text(line)
 
 
@@ -1183,6 +1186,10 @@ def no_strike_text(text):
     그때는 코드 표기로 감싸지 않고 물결표 앞에 백슬래시를 둔다."""
     if "~" not in text:
         return text
+    if "\\`" in text:
+        # 백슬래시 뒤 백틱은 GitHub 에서 코드 표기를 열지 않아서 CODE_SPAN 으로는 코드 표기를 가릴 수 없다.
+        # 물결표를 모두 막는다(코드 표기 안의 물결표였다면 백슬래시가 보이지만 취소선은 생기지 않는다).
+        return OPEN_TILDE.sub(r"\1\\~", text)
     pieces, last = [], 0
     for m in CODE_SPAN.finditer(text):
         pieces += [text[last:m.start()], m.group(0)]

@@ -300,3 +300,35 @@ iOS 18 에서 첫 누름 두 번 누름 확대: 출시 전에 고칠 것. 웹 0.
     - 결과 문서의 글자(이 PR 전부터 있던 것). 결과 문서를 만드는 verify_report.py 는 19번 칸에서 검사 줄 끝의 마침표 뒤에 마침표를 하나 더 붙여요. 또 점수 범위를 물결표로 적어서, 한 칸에 둘이 있으면 GitHub 에서 그 사이가 취소선으로 보여요(3번 칸). 이 PR 밖의 일로 남겨요.
 11. 사람이 정하거나 할 것. score-anatomy-keyscan worktree 를 지울지 정해요. 여섯 회차의 결과 폴더(로그, xcresult, 캡처, 웹이 받은 이벤트)는 그 worktree 의 ios/build/verify 아래(run-20261201-041830.LKuH0L, run-20261201-054755.DnyfRl, run-20261201-082000.vCgIWJ, run-20261201-110919.XhEwwT, run-20261201-134242.qnQzR4, run-20261205-012443.HG8yoy)에만 있어요. 3회차와 6회차는 시도별 누름 원본만 docs 에 커밋했고, 2회차와 4회차가 docs 에 쓴 결과는 각 폴더의 kept-from-docs 로 옮겼어요(1회차와 5회차는 docs 에 쓰기 전에 멈춤). 지우기 전에 옮길지도 정해요.
 12. 작업 폴더 상태. 이 기록을 커밋한 뒤 ios-keyscan-folders 의 worktree 는 깨끗해요. verify 가 만든 임시 시뮬레이터와 시험 서버는 정리했어요. 여섯 회차의 결과 폴더는 이 worktree 의 ios/build/verify 아래(커밋하지 않는 폴더)에 있어요. 3회차와 6회차의 회차 원본은 docs/ios_누름기록/verify/run-20261201-082000.vCgIWJ 와 run-20261205-012443.HG8yoy 로 커밋했어요.
+
+## 인계 기록(Claude, 2026-12-05, verify 결과 폴더 보존)
+
+바로 위 두 인계 기록의 verify 는 `SA_KEEP_DOC_CAPTURES=1` 로 돌아 실행별 결과 폴더를 남겼고, 두 기록이 그 폴더들을 원본으로 가리켜요. 그런데 ios/README.md 의 명령대로 변수 없이 돌리면 verify.sh 가 그 폴더들을 지우는 상태였어요. 경로 가리기 일의 Claude 세션이 맡긴 다른 Claude 세션이 verify.sh 를 고쳐, 어느 방식으로 돌려도 앞선 결과 폴더와 누름 원본 폴더를 지우지 않게 했어요.
+
+1. 누가 어디서. Claude(Claude Code)가 같은 맥에서 일했어요. 경로 가리기 일의 Claude 세션이 PR #15 병합(91efac1) 뒤에 이 일을 맡겼어요. 데스크톱 아래에 새로 만든 worktree(score-anatomy-keepruns)에서 일했고, 사람의 작업 폴더와 다른 worktree(score-anatomy-keyscan, score-anatomy-tilde)는 읽기만 했어요. 시각은 한국 기준이고 모두 12월 5일이에요.
+2. 한 범위.
+   - verify.sh: 두 방식 모두 실행마다 결과 폴더 ios/build/verify/run-날짜-시각.임의 를 새로 만들고, 누름 원본은 docs/ios_누름기록/verify 아래의 같은 이름 폴더에 써요. 앞선 결과 폴더와 누름 원본 폴더는 지우지 않아요. 고치기 전에는 기본 실행(변수 없음)이 시작할 때 ios/build/verify 를, 끝에서 docs/ios_누름기록/verify 를 통째로 지웠어요. `SA_KEEP_DOC_CAPTURES` 는 이제 문서 캡처(docs/screens-ios)만 정해요(값이 1이면 그대로 두고, 아니면 지금까지처럼 통째로 다시 씀).
+   - ios/README.md: 3장, 5장 5번, 6장 "넣은 뒤" 1번의 명령에 `SA_KEEP_DOC_CAPTURES=1` 을 붙이고, 변수 없이 돌리는 것은 문서 캡처를 바꿀 때만 쓰도록 3장에 따로 적었어요. 결과 폴더와 누름 원본 폴더의 자리, 지우지 않는다는 것, 기본 실행이 docs/screens-ios/zoom 도 지운다는 것을 적었어요.
+   - 결정기록 10장에 까닭과 동작을 적고, 4장 표의 버전 확인 줄에 10장부터는 결과 폴더를 지우지 않는다고 덧붙였어요. [결정기록 10장](ios_결정기록.md#10-verify-의-결과-폴더-보존2026-12-05)
+   - 이 PR 머리에서 돌린 전체 verify 의 결과 문서와 회차 원본(docs/ios_누름기록/verify/run-20261205-085231.hkm8jL).
+3. 브랜치와 커밋. ios-verify-keep-runs 를 main(91efac1)에서 08:28에 만들었어요. 00b4f3e(verify.sh), 4f607e3(README), 500af8b(결정기록 10장), 1783678(별도 검토 반영), ca5b48f(verify 결과와 회차 원본)이고, 이 인계 기록을 더한 커밋이 끝 커밋이에요. 커밋은 모두 저장소 설정의 noreply 신원으로 만들었어요.
+4. PR. [#16 검증: verify 기본 실행이 앞선 결과 폴더를 지우지 않음](https://github.com/JunnySon/score-anatomy/pull/16)은 이 기록을 쓸 때 열려 있고 main(91efac1)과 충돌이 없어요. 병합 조건(verify 종료 코드 0과 실패 0, 높은 심각도 검토 지적 0, 병합 가능)을 확인한 뒤 "Create a merge commit"으로 병합하고 브랜치는 지우지 않아요. 병합 커밋은 반환 보고에 적고 물결표 세션에도 알려요.
+5. 검증.
+   - 결과 폴더를 정하는 부분과 누름 원본 폴더를 만드는 부분만 떼어 임시 폴더에서 돌렸어요(앞선 run 폴더, ios/build/verify 맨 위의 결과 파일, 커밋된 누름 원본 폴더를 만들어 둠). 고치기 전 기본 실행은 ios/build/verify 아래와 docs/ios_누름기록/verify 아래를 모두 지웠어요. 고친 뒤에는 변수 없음, 1, true, 0 네 경우 모두 앞선 것이 남고 새 run 폴더가 생겼어요. 캡처 경로는 값이 1일 때만 결과 폴더 안이었어요.
+   - GitHub 에서 결정기록 10장의 앵커가 README 의 링크와 같고, 결정기록과 README 의 취소선 수가 main 과 같아요.
+   - 전체 verify(08:52:31부터 11:02:52까지, 커밋 1783678, 이 worktree, `SA_KEEP_DOC_CAPTURES=1`, 결과 폴더 run-20261205-085231.hkm8jL)는 13개 항목이 모두 통과했고, 추가 14번부터 22번까지 통과(21번은 기록)로 종료 코드 0이었어요. 단위 테스트는 iOS 26.4.1 과 18.4 에서 107개씩 통과했고, 묶음별 로그의 테스트 317개가 모두 통과했어요(실패 0). 19번은 빌드 단계, 기기용 빌드, Release 시험용 빌드의 검사와 일부러 넣은 빌드 여섯 가지가 모두 기준대로였고, 15번은 견준 화면 9개의 화소 차이가 0이에요. 22번은 확대와 초과 입력이 모두 0회예요.
+   - 시작할 때 다른 verify 와 xcodebuild 가 없고 SA검증 시뮬레이터가 0개인 것을 봤어요. 덮개를 연 채 내내 AC 전원이었고(20초마다 확인), pmset 기록에 08:52부터 11:03까지 잠듦과 깸은 0줄이에요. 이 맥의 그 전 마지막 잠듦은 01:05(깸 01:20)이에요.
+   - 이 실행이 저장소에 쓴 것은 결과 문서와 누름 원본 폴더뿐이고 docs/screens-ios 는 그대로예요. 결과 문서와 누름 원본 654개에 개인 경로, 계정 이름, 메일, 금지 글자는 0건이에요.
+6. 지시서와 다르게 한 것. 맡은 일은 ios/build/verify 의 run 폴더였는데, 기본 실행이 끝에서 docs/ios_누름기록/verify 도 통째로 지워 커밋된 누름 원본 폴더 일곱 개(파일 3,832개)가 작업 폴더에서 사라지는 것을 찾아 함께 막았어요. 기본 실행이 docs/screens-ios/zoom 을 지우는 것(커밋된 파일이라 git 으로 되돌릴 수 있음)은 고치지 않고 README 와 결정기록에 적었어요(10번).
+7. 지우거나 고친 기존 테스트와 verify 항목. 없어요. verify.sh 는 결과 폴더와 누름 원본 폴더를 정하는 곳만 바꿨고, 판정 항목과 테스트는 그대로예요.
+8. 별도 검토. 구현에 참여하지 않은 검토자 하나가 500af8b 까지를 검토했어요. 높은 심각도 0건, 중간 0건, 낮음 4건이었어요. 넷 모두 1783678 에서 고쳤어요(누름 원본 폴더를 만들기 전의 지우는 줄 빼기, 변수 값이 1일 때만 문서 캡처를 지킨다고 적기, README 에 첫 누름 기록도 적기, 결정기록 4장 표에 덧붙이기). 같은 검토자가 1783678 을 다시 보고 새 지적 0건이었어요.
+9. 범위 밖에서 한 것. 같은 때 범위 물결표 취소선을 고치는 Claude 세션(PR #17, 브랜치 ios-doc-tilde)과 verify 순서를 맞췄어요(상위 세션이 정한 순서). 이 PR 이 먼저 verify 를 돌리고 병합하고, 그쪽은 이 병합을 main 에서 합친 뒤 verify 를 돌려요. 웹 쪽 파일, 앱 코드, verify_report.py 는 고치지 않았어요.
+10. 남은 것.
+    - 기본 실행은 여전히 docs/screens-ios 를 통째로 지우고 다시 써서, verify 가 만들지 않는 docs/screens-ios/zoom(확대 캡처 8장, docs/ios_화면비교.md 가 가리킴)도 지워요. 문서 캡처를 바꿀 때 git status 로 보고 되돌려야 해요.
+    - 결과 폴더는 실행마다 쌓여요(du -sh 로 한 폴더에 39M부터 387M까지).
+    - 이번 결과 문서도 고치기 전 verify_report.py 로 써서, GitHub 에서 범위 물결표가 취소선으로 보이는 곳이 main 의 결과 문서와 같은 4곳이에요. PR #17 이 verify_report.py 를 고친 뒤 다시 돌려요.
+11. 사람이 정하거나 할 것.
+    - 앞선 결과 폴더를 지울지 정해요. 사람의 작업 폴더 ios/build/verify 에 run 폴더 9개와 11월 24일 기본 실행의 결과, score-anatomy-keyscan 의 ios/build/verify 에 6개, score-anatomy-keepruns 의 ios/build/verify 에 이번 것 하나가 있어요. 경로 가리기 기록 10번과 12번, 배포용 앱 검사 기록 11번과 12번, 이 기록이 원본으로 가리키는 것이 있으니 보고 골라요.
+    - 사람의 작업 폴더를 main 으로 당길지 정해요. 그 폴더의 main 은 fead585 이고, 커밋하지 않은 project.pbxproj 변경(서명 팀과 Xcode 가 다시 저장한 것)이 있어요. main 은 그 뒤 project.pbxproj 의 MARKETING_VERSION 두 곳을 바꿨어요(d25311b). 당기기 전까지 그 폴더의 verify.sh 와 README 는 고치기 전 것이라, 변수 없이 돌리면 ios/build/verify 를 통째로 지워요. 그 폴더에서 돌릴 때는 `SA_KEEP_DOC_CAPTURES=1` 을 붙여요.
+    - score-anatomy-keepruns worktree 를 지울지 정해요(이번 결과 폴더가 그 안에 있어요).
+12. 작업 폴더 상태. 이 기록을 커밋한 뒤 ios-verify-keep-runs 의 worktree(score-anatomy-keepruns)는 깨끗해요. verify 가 만든 임시 시뮬레이터 다섯과 시험 서버는 정리됐고(SA검증 시뮬레이터 0개), 사람의 iPhone 17 Pro 시뮬레이터와 caffeinate 는 그대로예요. 이번 결과 폴더(로그, xcresult, 캡처)는 그 worktree 의 ios/build/verify/run-20261205-085231.hkm8jL(커밋하지 않는 폴더)에 있고, 누름 원본은 docs/ios_누름기록/verify/run-20261205-085231.hkm8jL 로 커밋했어요.

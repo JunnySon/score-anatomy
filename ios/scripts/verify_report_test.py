@@ -263,10 +263,17 @@ class NoStrikeLinesTest(unittest.TestCase):
         self.assertEqual(vr.all_escaped("\\<http://h/a~b>"), "\\<http:\\//h/a\\~b>")
         self.check(["- 연락 <a~b@c.d>", "다음 줄 1~2", "<http://h/a~b> c~d"],
                    ["- 연락 <a~b@c.d>", "다음 줄 1\\~2", "<http://h/a~b> c\\~d"])
+        # 닫는 글자가 꼴 밖에만 있으면 꼴은 그대로 둔다(all_escaped 로 가는 표 줄에는 늘 | 가 있다).
+        self.assertEqual(vr.all_escaped("x](y <http://h/a~b> c~d"), "x](y <http://h/a~b> c\\~d")
+        lines = ["> | h | h |", "> | --- | --- |", "> | <a~b@c.d> | 1~2 |"]
+        self.check(lines, ["> | h | h |", "> | --- | --- |", "> | <a~b@c.d> | 1\\~2 |"])
+        if CMARK:
+            self.assertIn('href="mailto:a~b@c.d"', gfm("\n".join(vr.no_strike_lines(lines)) + "\n"))
 
     def test_autolink_shape_with_closer_is_escaped(self):
         # 앞에서 열린 코드 표기(백틱), 링크 주소())와 제목(따옴표 뒤 )), 링크 이름(]), 표 칸(|)이 자동 링크 꼴 안에서 닫히면
-        # GitHub 은 그 꼴을 자동 링크로 읽지 않고 닫힌 자리 뒤의 물결표를 맨 글로 본다.
+        # GitHub 은 그 꼴을 자동 링크로 읽지 않고 닫힌 자리 뒤의 물결표를 맨 글로 본다. | 는 꼴을 두 칸으로 갈라 앞의 물결표도
+        # 맨 글이 된다(http 주소에서는 GFM 확장 자동 링크가 감싸서 드러나지 않는다). 닫는 글자는 물결표 앞, 사이, 뒤에 둔다.
         self.check(["x][y `<http://h/`a~b~c>"], ["x][y `<http:\\//h/`a\\~b\\~c>"])
         self.check(["x][y `<q`a~b~c@d.e>"], ["x][y `<q`a\\~b\\~c@d.e>"])
         self.check(["[a](x<http://h/)a~b~c>"], ["[a](x<http:\\//h/)a\\~b\\~c>"])
@@ -276,7 +283,14 @@ class NoStrikeLinesTest(unittest.TestCase):
         self.check(["- a `b", "c <http://h/`d~e~f>"], ["- a `b", "c <http:\\//h/`d\\~e\\~f>"])
         self.check(["", "| a | b |", "| --- | --- |", "| 1 | x](y `<http://h/`a~b~c> |", ""],
                    ["", "| a | b |", "| --- | --- |", "| 1 | x](y `<http:\\//h/`a\\~b\\~c> |", ""])
-        # table_lines 가 고르지 않아 줄 단위로 막는 GitHub 표 줄(이어진 줄, RISKY_LINE 문서, 제목 바로 뒤, 인용 안).
+        self.check(["[a](x<http://h/a~b)c~d~e>"], ["[a](x<http:\\//h/a\\~b)c\\~d\\~e>"])
+        self.check(["x][y `<http://h/a~b`c~d~e>"], ["x][y `<http:\\//h/a\\~b`c\\~d\\~e>"])
+        for row in ("> | <x-y:a~b~c|d> |", "> | <a~b~c|d@e.f> |"):
+            lines = ["> | h | h |", "> | --- | --- |", row]
+            self.check(lines, [vr.all_escaped(line) for line in lines])
+            self.assertNotIn("~", vr.all_escaped(row).replace("\\~", ""))
+        # 줄 단위로 all_escaped 를 거치는 GitHub 표 줄. 뒤 줄에 이어진 표 줄과 RISKY_LINE 문서의 표는 table_lines 가 골라도
+        # 그 까닭으로, 제목 바로 뒤와 인용 안의 표는 table_lines 가 고르지 않아서 그 길로 간다.
         row = "| <http://h/a|b~c~d> |"
         self.assertEqual(vr.all_escaped(row), "| <http:\\//h/a|b\\~c\\~d> |")
         table = ["| h | h |", "| --- | --- |", row]
@@ -508,7 +522,7 @@ class GfmTest(unittest.TestCase):
         for _ in range(500):
             lines = []
             for _ in range(rng.randint(2, 5)):
-                kind, width = rng.randrange(9), rng.randint(1, 3)
+                kind, width = rng.randrange(10), rng.randint(1, 3)
                 if kind == 0:
                     lines.append("- " + self.body(rng, 1, 10))
                 elif kind == 1:
@@ -533,6 +547,15 @@ class GfmTest(unittest.TestCase):
                                              ("<style>", "</style>"), ("<textarea>", "</textarea>"), ("<pre class=a>", "</pre>")])
                     lines += [start, "", "| h | h |", "| --- | --- |", "| " + end + " | " + self.body(rng, 0, 5) + " |",
                               "| " + self.body(rng, 1, 6) + " | " + self.body(rng, 1, 6) + " |"]
+                elif kind == 8:
+                    # 앞에서 연 것이 자동 링크 꼴 안의 닫는 글자(물결표 앞, 사이, 뒤)에서 닫히는 꼴.
+                    parts = ["a~b", rng.choice(["`", ")", "]", "|", '")', "')"]), "c~d"]
+                    rng.shuffle(parts)
+                    shape = rng.choice(["<http://h/", "<x-y:", "<q"]) + "".join(parts) + rng.choice([">", "@d.e>"])
+                    line = rng.choice(["x `", "[a](x", '[a](u "t', "x][y `", "x](y `", "x "]) + shape + self.body(rng, 0, 4)
+                    lines += rng.choice([[line], ["- a `b", line], ["", "| h | h |", "| --- | --- |", "| " + line + " |", "x"],
+                                         ["> | h | h |", "> | --- | --- |", "> | " + line + " |"],
+                                         ["## t", "| h | h |", "| --- | --- |", "| " + line + " |"]])
                 else:
                     lines.append("")
             self.assertNotIn("<del>", gfm("\n".join(vr.no_strike_lines(lines)) + "\n"), lines)

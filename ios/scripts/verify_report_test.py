@@ -4,7 +4,7 @@
 GitHub 은 한 문단이나 표 칸에 코드 표기 밖 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
 기대 출력은 이 맥의 cmark-gfm 0.29.0.gfm.13 으로 그려 취소선이 없음을 확인한 것이다. 이 라이브러리가 GitHub 과 같게 그린다는
 것은 2026-12-05 에 GitHub 의 /markdown 과 함께 300줄을 그려 견줘 확인했다. 그 라이브러리를 읽을 수 있으면 GfmTest 와 다른
-시험 몇이 직접 그려 취소선이 없는지 본다. 없으면 GfmTest 를 건너뛰고, 다른 시험은 그려 보지 않고 기대 출력만 견준다.
+시험 몇이 직접 그려 취소선이 없는지 본다. 없으면 GfmTest 를 건너뛰고, 다른 시험은 그려 보는 확인만 빼고 돈다.
 RenderTest 는 가짜 verify 폴더로 render 전체를 돌린다.
 verify.sh 는 이 테스트를 부르지 않는다. 혼자 돌릴 때: python3 -B ios/scripts/verify_report_test.py
 """

@@ -428,13 +428,14 @@ def metrics(out_dir):
         for device in os.listdir(os.path.join(out_dir, "runs")) if os.path.isdir(os.path.join(out_dir, "runs")) else []:
             path = os.path.join(out_dir, "runs", device, name)
             if os.path.isfile(path):
-                for line in open(path, encoding="utf-8"):
-                    line = line.strip()
-                    if line:
-                        try:
-                            rows.append(json.loads(line))
-                        except Exception:
-                            pass
+                with open(path, encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if line:
+                            try:
+                                rows.append(json.loads(line))
+                            except Exception:
+                                pass
     return rows
 
 
@@ -1131,12 +1132,13 @@ def cmd_render(out_dir, doc_path):
         for f in scan["forbidden"][:50]:
             lines.append(f"- {f['file']}:{f['line']} {f['char']}")
         lines.append("")
-    # 범위는 위에서 "A부터 B까지"로 쓰고, 자료에서 온 맨 물결표는 줄마다 막는다(GitHub 취소선).
-    text = "\n".join(no_strike(line) for line in "\n".join(lines).split("\n")) + "\n"
+    # 범위는 위에서 "A부터 B까지"로 쓰고, 자료에서 온 맨 물결표는 no_strike_lines 가 막는다(GitHub 취소선).
+    # 금지 글자를 빈칸으로 바꾸고 파일에 쓸 줄로 나눈(splitlines, 끝 빈칸 지움) 다음에 막아야 막은 모양이 그대로 남는다.
+    text = "\n".join(lines) + "\n"
     for ch in FORBIDDEN:
         text = text.replace(ch, " ")
     with open(doc_path, "w", encoding="utf-8") as f:
-        f.writelines(line.rstrip() + "\n" for line in text.splitlines())
+        f.writelines(line + "\n" for line in no_strike_lines([line.rstrip() for line in text.splitlines()]))
     print(json.dumps({"items": [(i["no"], i["status"]) for i in items]}, ensure_ascii=False))
     sys.exit(0 if not total_fail and held_status == "통과" else 1)
 
@@ -1160,6 +1162,13 @@ AUTOLINK = re.compile(
 # 백슬래시, 물결표는 글자라서 덩어리 나눔이 어긋난다. 물결표가 든 줄에서는 : 과 // 사이, www 와 . 사이에 백슬래시를 넣어
 # 링크가 되지 않게 한다(보이는 글자는 같다).
 EXT_LINK = re.compile(r"(?i):(?=//)|www(?=\.)")
+# 앞 줄에 이어지지 않고 새로 시작하는 줄: 제목과 목록 항목(no_strike_lines). 표의 나눔 줄(table_lines).
+HEADING = re.compile(r"#{1,6}(?: |$)")
+LIST_ITEM = re.compile(r"- \S")
+TABLE_DELIM = re.compile(r"\|(?: *:?-+:? *\|)+ *$")
+# 빈 줄을 넘어 다음 줄들까지 날 글로 읽히는 HTML 덩어리(주석, 처리 명령, 선언, CDATA, script 따위)를 줄 맨 앞에서 열거나,
+# 문서 어디의 [글][이름] 이든 링크로 만드는 링크 정의([이름]: 주소)가 될 수 있는 줄. 자료 글의 줄바꿈으로만 생긴다.
+RISKY_LINE = re.compile(r" {0,3}(?:<(?:(?:script|pre|style|textarea)(?:[ \t>]|$)|!--|\?|![A-Za-z\[])|(?:[-+*] +)?\[.*\]:)", re.I)
 # 물결표가 든 낱말(빈칸, 백틱, 따옴표, 괄호, 쉼표, 쌍반점, 세로 막대에서 끊는다).
 # 낱말의 첫 글자에서만 맞춰 보므로 아주 긴 낱말도 한 번만 훑는다.
 TILDE_WORD = re.compile(r"(?<![^\s`'\"()\[\]{}<>,;|])[^\s`'\"()\[\]{}<>,;|~]*~[^\s`'\"()\[\]{}<>,;|]*")
@@ -1183,11 +1192,46 @@ def md_code(text):
     return fence + text + fence
 
 
+def table_lines(lines):
+    """GitHub 이 표로 읽는 것이 틀림없는 줄 번호. 빈 줄(또는 맨 앞) 뒤의 | 로 시작하는 머리 줄, 칸 수가 같은 나눔 줄
+    (| --- | --- | 꼴), 그 뒤로 이어지는 | 로 시작하는 줄들이다. render 의 표는 모두 이 꼴이다."""
+    found, k = set(), 0
+    while k < len(lines):
+        if (lines[k].startswith("|") and (k == 0 or not lines[k - 1].strip()) and k + 1 < len(lines)
+                and TABLE_DELIM.match(lines[k + 1])
+                and len(TABLE_PIPE.split(lines[k].strip())) == len(TABLE_PIPE.split(lines[k + 1].strip()))):
+            while k < len(lines) and lines[k].startswith("|"):
+                found.add(k)
+                k += 1
+        else:
+            k += 1
+    return found
+
+
+def no_strike_lines(lines):
+    """render 가 쓰는 줄들. 표 줄은 칸마다(no_strike), 다른 줄은 줄 하나를 문단 하나로 보고(no_strike_text) 막는다.
+    앞 줄에 이어져 GitHub 이 한 문단으로 읽을 수 있는 줄과 그 앞 줄, 표인지 알 수 없는 | 줄은 줄 하나만 봐서는 코드 표기와
+    HTML 을 알 수 없으므로 all_escaped 로 막는다. 자료 글에 줄바꿈이 섞여 목록 항목이 다음 줄로 이어질 때를 위한 것이다.
+    제목 뒤의 줄, 제목이나 목록 항목으로 시작하는 줄, 같은 표의 줄끼리는 이어지지 않는다. 그 밖에는 이어진다고 넓게 잡는다.
+    RISKY_LINE 에 맞는 줄이 있으면 표와 줄의 읽힘을 믿을 수 없으므로 모든 줄을 all_escaped 로 막는다."""
+    if any(RISKY_LINE.match(line) for line in lines):
+        return [all_escaped(line) for line in lines]
+    tables = table_lines(lines)
+    joined = set()
+    for k in range(1, len(lines)):
+        prev, line = lines[k - 1], lines[k]
+        if (prev.strip() and line.strip() and not (k in tables and k - 1 in tables)
+                and not (HEADING.match(prev) or HEADING.match(line) or LIST_ITEM.match(line))):
+            joined.update((k - 1, k))
+    return [all_escaped(line) if k in joined or (k not in tables and line.startswith("|"))
+            else no_strike(line) if k in tables else no_strike_text(line) for k, line in enumerate(lines)]
+
+
 def no_strike(line):
     """GitHub 은 한 문단이나 표 칸에 맨 물결표가 둘 있으면 그 사이를 취소선으로 보여 준다.
     코드 표기, HTML, 자동 링크 밖에 남은 물결표(자료에서 온 글)는 막는다(no_strike_text).
-    표 줄은 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다(자료의 세로 막대는 esc 가 바꿔 둔다).
-    render 가 쓰는 줄 가운데 세로 막대로 시작하는 줄은 모두 표 줄이다."""
+    세로 막대로 시작하는 줄은 표 줄로 보고 GitHub 처럼 세로 막대에서 칸으로 먼저 나눠 칸마다 본다(자료의 세로 막대는 esc 가
+    바꿔 둔다). render 는 문서 전체를 no_strike_lines 로 막는데, 표인지는 거기서 가린다."""
     if "~" not in line:
         return line
     if line.lstrip().startswith("|"):

@@ -295,11 +295,18 @@ class NoStrikeLinesTest(unittest.TestCase):
                               (["", "|" + " a |" * 65534, "|" + " --- |" * 65534], True),
                               (["", "|" + " a |" * 65535, "|" + " --- |" * 65535], False),
                               (wide + ["| x |"] * 128, True), (wide + ["| x |"] * 129, False),
+                              (wide + ["| x |"] * 128 + ["|" + " x |" * 4096], False),
                               (wide + ["|" + " x |" * 8194] + ["| x |"] * 129, False)):
             out = vr.no_strike_lines(lines + [last, ""])
             self.assertEqual(out[-2], "| `p | `b~c` `d~e` |" if inside else "| `p | b\\~c d\\~e |", (len(lines), inside))
             if CMARK:
                 self.assertNotIn("<del>", gfm("\n".join(out) + "\n"), (len(lines), inside))
+        # 한도에 걸린 줄 자체도 표 밖이라 all_escaped 로 막는다(채운 칸이 꼭 0x80001 이 된 뒤의 줄은 위에서 본다).
+        row = "| `p | b~c d~e |" + " x |" * 65533
+        out = vr.no_strike_lines(["", "| a | b |", "| --- | --- |", row, ""])
+        self.assertEqual(out[3], vr.all_escaped(row))
+        if CMARK:
+            self.assertNotIn("<del>", gfm("\n".join(out) + "\n"))
 
     def test_header_needs_closing_pipe(self):
         # 머리 줄이 막히지 않은 | 로 끝나지 않으면 GitHub 이 세는 칸 수가 하나 늘어 나눔 줄과 맞지 않을 수 있다.
@@ -403,8 +410,8 @@ class NoStrikeLinesTest(unittest.TestCase):
             lines = ["> | h | h |", "> | --- | --- |", row]
             self.check(lines, [vr.all_escaped(line) for line in lines])
             self.assertNotIn("~", vr.all_escaped(row).replace("\\~", ""))
-        # 줄 단위로 all_escaped 를 거치는 GitHub 표 줄. 뒤 줄에 이어진 표 줄과 RISKY_LINE 문서의 표는 table_lines 가 골라도
-        # 그 까닭으로, 제목 바로 뒤와 인용 안의 표는 table_lines 가 고르지 않아서 그 길로 간다.
+        # 줄 단위로 all_escaped 를 거치는 GitHub 표 줄. 뒤 줄에 이어진 표 줄과 링크 정의 줄(has_definition)이 있는 문서의 표는
+        # table_lines 가 골라도 그 까닭으로, 제목 바로 뒤와 인용 안의 표는 table_lines 가 고르지 않아서 그 길로 간다.
         row = "| <http://h/a|b~c~d> |"
         self.assertEqual(vr.all_escaped(row), "| <http:\\//h/a|b\\~c\\~d> |")
         table = ["| h | h |", "| --- | --- |", row]
@@ -439,6 +446,7 @@ class NoStrikeLinesTest(unittest.TestCase):
         self.check(["x", "", " | a` | b~c d~e | f` |"], ["x", "", " | a` | b~c d~e | f` |"])
 
     def test_every_risky_start(self):
+        # HTML 덩어리를 여는 줄은 RISKY_LINE 이, 끝의 정의 줄 넷은 has_definition 이 잡아 문서 전체를 all_escaped 로 막는다.
         for start, end in (("<?x", "?>"), ("<script>", "</script>"), ("<!X y", ">"), ("<![CDATA[", "]]>"), ("  <?x", "?>"),
                            ("<SCRIPT>", "</SCRIPT>"), ("<!-- x", "-->"), ("<pre", "</pre>"), ("<style>", "</style>"),
                            ("<textarea>", "</textarea>"), ("<pre class=a>", "</pre>"), ("<script\ttype=x>", "</script>"),
@@ -454,6 +462,7 @@ class NoStrikeLinesTest(unittest.TestCase):
         # 줄 맨 앞의 <!-- 는 빈 줄을 넘어 --> 까지 HTML 로 읽혀 뒤의 표가 표가 아니게 될 수 있다.
         self.assertEqual(vr.no_strike_lines(["- a~b", "", "<!-- x", "", "| h |", "| --- |", "| c~d |"]),
                          ["- a\\~b", "", "<!-- x", "", "| h |", "| --- |", "| c\\~d |"])
+        # 링크 정의가 될 수 있는 줄(has_definition)도 문서 전체를 그렇게 막는다.
         self.assertEqual(vr.no_strike_lines(["- [알림]: 1~2", "- a~b"]), ["- [알림]: 1\\~2", "- a\\~b"])
 
 

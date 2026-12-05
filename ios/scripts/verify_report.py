@@ -1171,10 +1171,11 @@ TABLE_DELIM = re.compile(r"\|(?: *:?-+:? *\|)+ *$")
 # 빈 줄을 넘어 다음 줄들까지 날 글로 읽히는 HTML 덩어리(주석, 처리 명령, 선언, CDATA, script 따위)를 줄 맨 앞에서 여는 줄.
 # 자료 글의 줄바꿈으로만 생긴다. 링크 정의가 될 수 있는 줄은 has_definition 이 따로 본다.
 RISKY_LINE = re.compile(r" {0,3}<(?:(?:script|pre|style|textarea)(?:[ \t>]|$)|!--|\?|![A-Za-z\[])", re.I)
-# 링크 정의가 시작될 수 있는 줄 머리(빈칸, 인용 표시, 목록 표시를 몇 번이고 건너뜀)와 그 뒤의 [. 그리고 막히지 않은 ](앞의
-# 백슬래시가 없거나 짝수 개).
-DEF_START = re.compile(r"[ \t]*(?:(?:>|[-+*]|\d{1,9}[.)])[ \t]*)*\[")
+# 링크 정의가 시작될 수 있는 줄 머리(빈칸, 인용 표시, 목록과 번호 표시, 할 일 목록 상자를 몇 번이고 건너뜀)와 그 뒤의 [.
+# 막히지 않은 ](앞의 백슬래시가 없거나 짝수 개). 각주 이름은 백슬래시를 글자로 보므로 첫 ] 에서 닫힌다.
+DEF_START = re.compile(r"[ \t]*(?:(?:>|[-+*]|\d{1,9}[.)]|\[[ \txX]\](?=[ \t]))[ \t]*)*\[")
 LABEL_CLOSE = re.compile(r"(?<!\\)(?:\\\\)*\]")
+FOOTNOTE_DEF = re.compile(r"\^[^\]\n]*\]:")
 # 물결표가 든 낱말(빈칸, 백틱, 따옴표, 괄호, 쉼표, 쌍반점, 세로 막대에서 끊는다).
 # 낱말의 첫 글자에서만 맞춰 보므로 아주 긴 낱말도 한 번만 훑는다.
 TILDE_WORD = re.compile(r"(?<![^\s`'\"()\[\]{}<>,;|])[^\s`'\"()\[\]{}<>,;|~]*~[^\s`'\"()\[\]{}<>,;|]*")
@@ -1248,10 +1249,11 @@ def table_lines(lines):
 
 
 def has_definition(lines):
-    """줄들 가운데 링크 정의([이름]: 주소)가 될 수 있는 것이 있는지. 인용, 목록, 들여 쓴 줄 안의 정의와 이름이 여러 줄에 걸친
-    정의도 본다. 줄 머리(DEF_START) 뒤의 [ 에서 빈 줄 전까지 막히지 않은 첫 ] 를 찾아 그 바로 뒤가 : 이면 그렇다고 본다.
-    GitHub 보다 넓다. 정의가 문단 첫 줄에서만 시작하는 것, 이름 안의 [, 이름 길이(GitHub 은 1000바이트까지만 정의로 본다)는
-    보지 않는다. 표 줄(| 로 시작)과 글 가운데의 ]: 는 정의가 아니다."""
+    """줄들 가운데 링크 정의([이름]: 주소)나 각주 정의([^이름]: 글)가 될 수 있는 것이 있는지. 인용, 목록, 들여 쓴 줄 안의
+    정의, 할 일 목록 상자([ ], [x]) 뒤의 정의(GitHub 의 할 일 목록 처리에 따라 정의가 된다), 이름이 여러 줄에 걸친 정의도
+    본다. 줄 머리(DEF_START) 뒤의 [ 에서 빈 줄 전까지 막히지 않은 첫 ] 를 찾아 그 바로 뒤가 : 이면 그렇다고 본다. [^ 로
+    시작하면 같은 줄의 첫 ] 뒤가 : 인지도 본다. GitHub 보다 넓다. 정의가 문단 첫 줄에서만 시작하는 것, 이름 안의 [, 이름
+    길이(GitHub 은 1000바이트까지만 정의로 본다)는 보지 않는다. 표 줄(| 로 시작)과 글 가운데의 ]: 는 정의가 아니다."""
     k = 0
     while k < len(lines):
         j = k
@@ -1261,9 +1263,11 @@ def has_definition(lines):
         for line in lines[k:j]:
             m = DEF_START.match(line)
             if m:
+                start = pos + m.end()
+                if FOOTNOTE_DEF.match(block, start):
+                    return True
                 if closes is None:
                     closes = [c.end() - 1 for c in LABEL_CLOSE.finditer(block)]
-                start = pos + m.end()
                 i = bisect.bisect_left(closes, start)
                 if i < len(closes) and block.startswith(":", closes[i] + 1):
                     return True

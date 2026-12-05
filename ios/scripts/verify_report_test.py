@@ -307,14 +307,36 @@ class NoStrikeLinesTest(unittest.TestCase):
                       ['> [a]: http://x.y/ "t~x"', "", "see [a]"], ["1. [a~b]: http://x.y/", "", "see [a~b] `"],
                       ["- - [k]: /p/a~b", "", "see [k]"], ["- a", "", "    [k]: /p/a~b", "", "see [k]"],
                       ["[a", "b~c]: http://x", "", "see [a b~c]"], ["> [`a~b`]: http://x", "", "see [a~b]"],
-                      ["> [a~b]: http://x.y/", "", "| h |", "| --- |", "| [a~b] `x |"], ["> [a\\]b~c]: /u", "", "see [a\\]b~c] `"]):
+                      ["> [a~b]: http://x.y/", "", "| h |", "| --- |", "| [a~b] `x |"], ["> [a\\]b~c]: /u", "", "see [a\\]b~c] `"],
+                      # 줄 머리의 여러 꼴(빈칸 없는 >, 탭, 두 자리 번호, 1)), 이름 끝의 백슬래시 둘, 덩어리 첫 줄이 아닌 정의.
+                      [">[a~b]: http://x", "", "see [a~b] `"], [">\t[a~b]: http://x", "", "see [a~b] `"],
+                      ["-\t[a~b]: http://x", "", "see [a~b] `"], ["- a", "", "\t[k]: /p/a~b", "", "see [k]"],
+                      ["10. [a~b]: http://x", "", "see [a~b] `"], ["1) [a~b]: http://x", "", "see [a~b] `"],
+                      ["> [a\\\\]: http://x/a~b", "", "see [a\\\\]"], ["# a", "# b", "# c]", "[a~b]: http://x", "", "see [a~b] `"],
+                      ["- x", "- [a~b]: http://x", "", "see [a~b] `"], ["[x", "", "[a~b]: http://x", "", "see [a~b] `"],
+                      ["# t", "[a~b]: http://x", "", "see [a~b] `"]):
             self.check(lines, [vr.all_escaped(line) for line in lines])
             if CMARK:
                 page, orig = gfm("\n".join(vr.no_strike_lines(lines)) + "\n"), gfm("\n".join(lines) + "\n", strike=False)
                 self.assertEqual((visible(page), links(page)), (visible(orig), links(orig)), lines)
-        # 글 가운데나 코드 표기와 주석 안의 ]:, 이름을 닫는 첫 ] 뒤에 : 가 오지 않는 줄, 빈 줄 너머의 ]:, 표 줄은 정의가 아니므로
-        # 줄마다 막는다.
-        for lines, expected in ((["x `a]: b~c` d~e"], ["x `a]: b~c` `d~e`"]), (["[a] b]: c~d"], ["[a] b]: `c~d`"]),
+        # 할 일 목록 상자 뒤의 정의는 GitHub 이 상자를 블록을 읽을 때 떼면 정의다. 어느 쪽으로 읽어도 원래와 같아야 한다.
+        for lines in (["- [ ] [a~b]: /u", "", "see [a~b] `"], ["- [x] [a]: /u~v", "", "see [a]"], ['* [X] [a]: /u "t~x"', "", "see [a]"],
+                      ["1. [ ] [k]: /p/a~b", "", "see [k]"]):
+            self.check(lines, [vr.all_escaped(line) for line in lines])
+            for task in (False, True) if CMARK else ():
+                page = gfm("\n".join(vr.no_strike_lines(lines)) + "\n", tasklist=task)
+                orig = gfm("\n".join(lines) + "\n", strike=False, tasklist=task)
+                self.assertEqual((visible(page), links(page)), (visible(orig), links(orig)), (lines, task))
+        # 각주 이름은 백슬래시를 글자로 본다. 정의를 놓쳐 낱말을 감싸면 숨은 각주 정의 글이 보이게 된다.
+        lines = ["- [^\\]:/a~b z"]
+        self.check(lines, [vr.all_escaped(line) for line in lines])
+        if CMARK:
+            page = gfm("\n".join(vr.no_strike_lines(lines)) + "\n", footnotes=True)
+            self.assertEqual(visible(page), visible(gfm("\n".join(lines) + "\n", strike=False, footnotes=True)))
+        # 글 가운데나 코드 표기와 주석 안의 ]:, 이름을 닫는 첫 ] 뒤에 : 가 오지 않는 줄(빈칸 없이 이름이 붙은 할 일 상자 포함),
+        # 빈 줄 너머의 ]:, 표 줄은 정의가 아니므로 줄마다 막는다.
+        for lines, expected in ((["x `a]: b~c` d~e"], ["x `a]: b~c` `d~e`"]), (["x `[a]: b~c` d~e"], ["x `[a]: b~c` `d~e`"]),
+                                (["[a] b]: c~d"], ["[a] b]: `c~d`"]), (["- [x][a]: b", "", "c `d~e` f~g"], ["- [x][a]: b", "", "c `d~e` `f~g`"]),
                                 (["[a", "", "b]: c~d"], ["[a", "", "b]: `c~d`"]),
                                 (["x <!-- a]: --> b~c d~e"], ["x <!-- a]: --> `b~c` `d~e`"]),
                                 (["", "| h |", "| --- |", "| a]: b~c |"], ["", "| h |", "| --- |", "| a]: `b~c` |"])):
@@ -548,15 +570,17 @@ LIBC = ctypes.CDLL(None)
 LIBC.free.argtypes = [ctypes.c_void_p]
 
 
-def gfm(md, strike=True):
-    """md 를 GitHub 처럼(표, 자동 링크, 태그 거르기, strike 면 취소선까지) HTML 로 그린다."""
-    parser = CMARK.cmark_parser_new(0)
-    for name in (b"table", b"autolink", b"tagfilter") + ((b"strikethrough",) if strike else ()):
+def gfm(md, strike=True, tasklist=False, footnotes=False):
+    """md 를 GitHub 처럼(표, 자동 링크, 태그 거르기, strike 면 취소선까지) HTML 로 그린다. GitHub 이 저장소 문서에서 할 일 목록을
+    블록을 읽을 때 처리하는지는 확인하지 못해서, tasklist 면 그렇게 처리하는 확장도 붙인다. footnotes 면 각주를 켠다."""
+    options = (1 << 13) if footnotes else 0
+    parser = CMARK.cmark_parser_new(options)
+    for name in (b"table", b"autolink", b"tagfilter") + ((b"strikethrough",) if strike else ()) + ((b"tasklist",) if tasklist else ()):
         CMARK.cmark_parser_attach_syntax_extension(parser, CMARK.cmark_find_syntax_extension(name))
     data = md.encode("utf-8")
     CMARK.cmark_parser_feed(parser, data, len(data))
     doc = CMARK.cmark_parser_finish(parser)
-    out = CMARK.cmark_render_html(doc, 0, CMARK.cmark_parser_get_syntax_extensions(parser))
+    out = CMARK.cmark_render_html(doc, options, CMARK.cmark_parser_get_syntax_extensions(parser))
     page = ctypes.string_at(out).decode("utf-8")
     LIBC.free(out)
     CMARK.cmark_node_free(doc)

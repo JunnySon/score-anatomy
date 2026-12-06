@@ -147,3 +147,17 @@ describe('앱 다리 규격 번호', () => {
     expect(doc).toContain(`| bridgeMax | ${max![1]} |`);
   });
 });
+
+describe('앱 다리 규격 8장(다음 규격 초안)', () => {
+  it('장 제목이 "규격 N" 번호 정규식에 걸리지 않는다(번호를 올리지 않았는데 제목에 번호가 생기면 위 테스트가 실패하므로, 번호를 올리는 작업이 제목을 고쳐요)', () => {
+    const doc = readFileSync(resolve(process.cwd(), 'docs/앱_다리_규격.md'), 'utf8');
+    const heading = doc.match(/^## 8\. 다음 규격 초안 \(규격 3, 웹이 아직 받지 않음\)$/m);
+    expect(heading, '8장 제목').not.toBeNull();
+    // 번호 검사가 쓰는 정규식과 같은 모양. 8장 제목은 여기에 걸리지 않아야 한다.
+    expect(heading![0]).not.toMatch(/^## \d+\. 규격 (\d+)/);
+    const app = readFileSync(resolve(process.cwd(), 'src/platform/app.ts'), 'utf8');
+    const max = Number(app.match(/^export const BRIDGE_MAX = (\d+);$/m)![1]);
+    // 8장이 아직 초안이면 웹은 규격 3 을 받지 않는다(번호를 올리면 이 줄을 함께 고친다).
+    expect(max).toBeLessThan(3);
+  });
+});

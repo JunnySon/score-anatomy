@@ -28,8 +28,8 @@ SERVER_PIDS=""
 LANE_PIDS=""
 CREATE_PIDS=""
 TESTDATA_COPY=""
-# SA_VERIFY_PARALLEL=0 이면 화면 테스트 묶음을 예전처럼 시뮬레이터 하나씩 차례로 돌린다. 그 밖(기본)에는 누름 측정(22번)이 아닌
-# 묶음을 시뮬레이터 넷에서 동시에 돌린다. 누름 측정과 Release 화면 테스트는 두 방식 모두 동시 실행이 끝난 뒤 혼자 돈다(docs/ios_결정기록.md).
+# SA_VERIFY_PARALLEL=0 이면 화면 테스트 묶음을 예전처럼 시뮬레이터 하나씩 차례로 돌린다. 그 밖(기본)에는 박자에 민감하지 않은
+# 묶음을 두 갈래로 동시에 돌리고, 박자와 빠른 누름 테스트, 누름 측정(22번), Release 화면 테스트는 그 뒤 혼자 돈다(docs/ios_결정기록.md 11장).
 PARALLEL=1
 [ "${SA_VERIFY_PARALLEL:-1}" = 0 ] && PARALLEL=0
 
@@ -278,11 +278,9 @@ LATEST_ID=${LATEST%% *}
 log "주 런타임: $LATEST"
 # 최소 버전(작업 지시서 4의 3-1): iOS 18.0. 이 맥에 있는 iOS 18 런타임(18.4)으로 돌려 판정에 넣는다(18.0~18.3 은 런타임이 없다).
 IOS18=$(runtime_for 18.4)
-MAIN2=""
 if [ "$PARALLEL" = 1 ]; then
   # 만들고 켜기를 기기마다 따로 돌리고(하나에 1분 넘게 걸린다) 모두 끝나기를 기다린다. UDID 는 결과 폴더의 sim-이름 파일로 받는다.
-  # 둘째 iPhone 17(MAIN2)은 주 묶음의 절반을 동시에 돌리는 데만 쓴다.
-  for spec in "MAIN:iPhone17:iPhone-17:$LATEST_ID" "MAIN2:iPhone17-2:iPhone-17:$LATEST_ID" "SE:iPhoneSE3:iPhone-SE-3rd-generation:$LATEST_ID" \
+  for spec in "MAIN:iPhone17:iPhone-17:$LATEST_ID" "SE:iPhoneSE3:iPhone-SE-3rd-generation:$LATEST_ID" \
               "IPAD:iPad:iPad-A16:$LATEST_ID" "I18:iOS18:iPhone-16:${IOS18%% *}"; do
     var=${spec%%:*}; rest=${spec#*:}; name=${rest%%:*}; rest=${rest#*:}; model=${rest%%:*}; runtime=${rest#*:}
     [ -n "$runtime" ] || continue
@@ -291,7 +289,7 @@ if [ "$PARALLEL" = 1 ]; then
   done
   for pid in $CREATE_PIDS; do wait "$pid"; done
   CREATE_PIDS=""
-  MAIN=$(cat "$OUT/sim-MAIN" 2>/dev/null); MAIN2=$(cat "$OUT/sim-MAIN2" 2>/dev/null); SE=$(cat "$OUT/sim-SE" 2>/dev/null)
+  MAIN=$(cat "$OUT/sim-MAIN" 2>/dev/null); SE=$(cat "$OUT/sim-SE" 2>/dev/null)
   IPAD=$(cat "$OUT/sim-IPAD" 2>/dev/null); I18=$(cat "$OUT/sim-I18" 2>/dev/null)
 else
   MAIN=$(create_sim "$PREFIX-iPhone17" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$LATEST_ID")
@@ -305,7 +303,7 @@ if [ -n "$SE" ]; then meta seSimulator ok; else meta seSimulator "만들지 못�
 if [ -n "$IPAD" ]; then meta ipadSimulator ok; meta ipadName "iPad (A16), ${LATEST#* }"; else meta ipadSimulator "만들지 못함"; fi
 meta ios18Runtime "${IOS18#* }"
 meta mainRuntime "${LATEST#* }"
-meta simulators "iPhone 17$( [ -n "$MAIN2" ] && echo " 두 대"), iPhone SE 3세대, iPad (A16) (iOS ${LATEST#* })$( [ -n "$I18" ] && echo ", iPhone 16 (iOS ${IOS18#* }, 최소 버전)")"
+meta simulators "iPhone 17, iPhone SE 3세대, iPad (A16) (iOS ${LATEST#* })$( [ -n "$I18" ] && echo ", iPhone 16 (iOS ${IOS18#* }, 최소 버전)")"
 
 # ---------------------------------------------------------------- 1. 빌드
 log "1. Debug 빌드(처음부터)"
@@ -442,15 +440,20 @@ MAIN_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAn
   ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
   ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/WebFixScreenTests
   ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
-# 동시 실행에서는 주 묶음을 둘로 나눈다. 결과 폴더의 runs/main 을 읽는 것(접근성 검사, 캡처, 누름 기록, Debug 모양)은
-# 주 기기(MAIN)의 main 에 두고, 나머지는 둘째 iPhone 17(MAIN2)의 main2 에서 돈다. 두 목록을 합치면 MAIN_ALL 과 같다.
-MAIN_A=(ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/LookTests)
-MAIN_B=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RhythmTests
+# 동시 실행에서는 박자에 민감한 테스트(MAIN_TIMING, IOS18_TIMING)를 빼고 돌린 뒤, 동시 실행이 끝나면 같은 기기에서 혼자 돌린다.
+# 2026-12-07 에 넷으로 동시에 돌렸을 때 빠른 누름(iOS 18)과 글자 크기, 다리 테스트가 기계가 바빠 실패했다(결정기록 11장).
+# MAIN_REST 와 MAIN_TIMING 을 합치면 MAIN_ALL, IOS18_REST 와 IOS18_TIMING 을 합치면 IOS18_ALL 이다.
+MAIN_TIMING=(ScoreAnatomyUITests/RhythmTests ScoreAnatomyUITests/FastTapTests)
+MAIN_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests
   ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
   ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize
   ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests
-  ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/WebFixScreenTests
-  ScoreAnatomyUITests/RemoteFetchTests)
+  ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
+  ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/WebFixScreenTests
+  ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
+IOS18_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/RemoteFetchTests)
+IOS18_TIMING=(ScoreAnatomyUITests/FastTapTests)
+IOS18_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RemoteFetchTests)
 
 # 13. 어두운 화면 캡처: 이 맥의 시뮬레이터에서는 시스템 밝기 바꾸기(simctl ui appearance)가 앱에 닿지 않아서,
 # 캡처 테스트가 DEBUG 실행 인자(-SAAppearance dark)로 앱의 밝기를 정한다.
@@ -496,43 +499,36 @@ lane_small() {
     run_ui ipad "$IPAD" ipad ScoreAnatomyUITests/StartScreenTests
   fi
 }
-# 10. 최소 버전(iOS 18)
+# 10. 최소 버전(iOS 18): 받은 목록
 lane_ios18() {
   if [ -n "$I18" ]; then
-    run_ui ios18 "$I18" ios18 ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/RemoteFetchTests
+    run_ui ios18 "$I18" ios18 "$@"
   fi
 }
 
-if [ "$PARALLEL" = 1 ] && [ -n "$MAIN2" ]; then
-  # 갈래 넷을 동시에 돌린다. 시험 서버는 갈래마다 따로 켜 둔다(주 갈래는 처음 켠 서버를 쓴다).
+if [ "$PARALLEL" = 1 ]; then
+  # 갈래 둘을 동시에 돌린다. 주 갈래는 처음 켠 시험 서버를, 둘째 갈래는 따로 켠 서버를 쓴다(받기 테스트가 서버 전체 요청 기록을 본다).
   # 갈래마다 TEST_RUNNER_SA_OUT 과 결과 묶음 이름이 달라서 결과 파일이 겹치지 않는다.
-  lane_urls=""
-  for lane in main2 small ios18; do
-    start_exam_server "$lane"
-    [ -n "$STARTED_URL" ] || log "시험 서버($lane)를 켜지 못했다(그 갈래의 받기 테스트가 실패로 남는다)"
-    lane_urls="$lane_urls $lane=${STARTED_URL:-없음}"
-    eval "URL_$lane=\$STARTED_URL"
-  done
-  meta verifyMode "동시(갈래 넷: iPhone 17 main, main-dark, live / 둘째 iPhone 17 main2 / iPhone SE 3세대 se, se-dark 와 iPad ipad / iOS 18 ios18. 그 뒤 누름 측정과 Release 는 차례로)"
-  log "동시 실행 시작. 갈래별 시험 서버:$lane_urls"
-  (lane_main "${MAIN_A[@]}") &
+  start_exam_server second
+  URL_second=$STARTED_URL
+  [ -n "$URL_second" ] || log "시험 서버(second)를 켜지 못했다(그 갈래의 받기 테스트가 실패로 남는다)"
+  meta verifyMode "동시(갈래 둘: iPhone 17 의 main, main-dark, live / iPhone SE 3세대 se, se-dark, iPad ipad, iOS 18 ios18 차례로. 그 뒤 박자와 빠른 누름 main-timing, ios18-timing, 누름 측정, Release 를 하나씩)"
+  log "동시 실행 시작(둘째 갈래 시험 서버: ${URL_second:-없음})"
+  (lane_main "${MAIN_REST[@]}") &
   LANE_PIDS="$LANE_PIDS $!"
-  (use_exam_server "$URL_main2"; run_ui main2 "$MAIN2" iphone17 "${MAIN_B[@]}"; xcrun simctl shutdown "$MAIN2" >/dev/null 2>&1 || true) &
-  LANE_PIDS="$LANE_PIDS $!"
-  (use_exam_server "$URL_small"; lane_small
+  (use_exam_server "$URL_second"; lane_small; lane_ios18 "${IOS18_REST[@]}"
    for udid in $SE $IPAD; do xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; done) &
-  LANE_PIDS="$LANE_PIDS $!"
-  (use_exam_server "$URL_ios18"; lane_ios18) &
   LANE_PIDS="$LANE_PIDS $!"
   for pid in $LANE_PIDS; do wait "$pid"; done
   LANE_PIDS=""
-  log "동시 실행 끝"
+  log "동시 실행 끝. 박자와 빠른 누름 테스트를 하나씩 돌린다"
+  run_ui main-timing "$MAIN" iphone17 "${MAIN_TIMING[@]}"
+  if [ -n "$I18" ]; then run_ui ios18-timing "$I18" ios18 "${IOS18_TIMING[@]}"; fi
 else
-  if [ "$PARALLEL" = 1 ]; then log "둘째 iPhone 17 을 만들지 못해 화면 테스트를 차례로 돌린다"; fi
   meta verifyMode "차례(시뮬레이터 하나씩)"
   lane_main "${MAIN_ALL[@]}"
   lane_small
-  lane_ios18
+  lane_ios18 "${IOS18_ALL[@]}"
 fi
 
 # ---------------------------------------------------------------- 22. 3-2 되풀이 재기(누름 측정은 동시 실행이 끝난 뒤 혼자 돈다)
@@ -632,7 +628,7 @@ done
 # 22. 3-2 되풀이 재기의 이벤트 기록(사라진 경우, 채운 경우, 세 번 누름)을 docs 아래 글자 파일로.
 # 이번 실행의 폴더(결과 폴더와 같은 이름)에만 쓴다. 앞선 실행의 폴더와 개발 중에 남긴 기록(docs/ios_누름기록/개발용-*)은 그대로 둔다.
 mkdir -p "$REPO/$HELD_REL"
-for run in held18 held26 main main2 ios18; do
+for run in held18 held26 main main-timing ios18 ios18-timing; do
   cp "$OUT/runs/$run/held"/*.txt "$REPO/$HELD_REL/" 2>/dev/null || true
   if [ -f "$OUT/runs/$run/input-over.json" ]; then
     cp "$OUT/runs/$run/input-over.json" "$REPO/$HELD_REL/$run-input-over.json" || exit 2

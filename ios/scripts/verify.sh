@@ -26,6 +26,7 @@ TEST_TIME=(-test-timeouts-enabled YES -default-test-execution-time-allowance 600
 CREATED_LIST=""
 SERVER_PIDS=""
 LANE_PIDS=""
+CREATE_PIDS=""
 TESTDATA_COPY=""
 # SA_VERIFY_PARALLEL=0 이면 화면 테스트 묶음을 예전처럼 시뮬레이터 하나씩 차례로 돌린다. 그 밖(기본)에는 누름 측정(22번)이 아닌
 # 묶음을 시뮬레이터 넷에서 동시에 돌린다. 누름 측정과 Release 화면 테스트는 두 방식 모두 동시 실행이 끝난 뒤 혼자 돈다(docs/ios_결정기록.md).
@@ -35,10 +36,12 @@ PARALLEL=1
 log() { printf '[verify %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 
 kill_tree() {
-  # 프로세스와 그 아래 프로세스 모두에 TERM(아래부터). bash 3.2 라서 프로세스 묶음 대신 pgrep -P 로 따라간다.
-  local child
-  for child in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$child"; done
+  # 프로세스와 그 아래 프로세스 모두에 TERM. 위부터 멈춰서 갈래가 다음 xcodebuild 를 새로 켜지 못하게 한다.
+  # bash 3.2 라서 프로세스 묶음 대신 pgrep -P 로 따라간다(멈추기 전에 아래 목록을 받아 둔다).
+  local child children
+  children=$(pgrep -P "$1" 2>/dev/null)
   kill -TERM "$1" >/dev/null 2>&1 || true
+  for child in $children; do kill_tree "$child"; done
 }
 
 cleanup() {
@@ -51,6 +54,9 @@ cleanup() {
     fi
   done
   for pid in $LANE_PIDS; do wait "$pid" 2>/dev/null || true; done
+  # 동시에 만들던 시뮬레이터는 멈추지 않고 끝나기를 기다린다(만들기 중간에 멈추면 목록에 없는 기기가 남을 수 있다).
+  # 끝나야 UDID 가 아래 목록에 들어가 지워진다.
+  for pid in $CREATE_PIDS; do wait "$pid" 2>/dev/null || true; done
   # 이번 실행이 create에서 받은 UDID만 정리한다.
   if [ -n "$CREATED_LIST" ] && [ -f "$CREATED_LIST" ]; then
     while IFS= read -r udid; do
@@ -276,15 +282,15 @@ MAIN2=""
 if [ "$PARALLEL" = 1 ]; then
   # 만들고 켜기를 기기마다 따로 돌리고(하나에 1분 넘게 걸린다) 모두 끝나기를 기다린다. UDID 는 결과 폴더의 sim-이름 파일로 받는다.
   # 둘째 iPhone 17(MAIN2)은 주 묶음의 절반을 동시에 돌리는 데만 쓴다.
-  sim_pids=""
   for spec in "MAIN:iPhone17:iPhone-17:$LATEST_ID" "MAIN2:iPhone17-2:iPhone-17:$LATEST_ID" "SE:iPhoneSE3:iPhone-SE-3rd-generation:$LATEST_ID" \
               "IPAD:iPad:iPad-A16:$LATEST_ID" "I18:iOS18:iPhone-16:${IOS18%% *}"; do
     var=${spec%%:*}; rest=${spec#*:}; name=${rest%%:*}; rest=${rest#*:}; model=${rest%%:*}; runtime=${rest#*:}
     [ -n "$runtime" ] || continue
     (create_sim "$PREFIX-$name" "com.apple.CoreSimulator.SimDeviceType.$model" "$runtime" > "$OUT/sim-$var") &
-    sim_pids="$sim_pids $!"
+    CREATE_PIDS="$CREATE_PIDS $!"
   done
-  for pid in $sim_pids; do wait "$pid"; done
+  for pid in $CREATE_PIDS; do wait "$pid"; done
+  CREATE_PIDS=""
   MAIN=$(cat "$OUT/sim-MAIN" 2>/dev/null); MAIN2=$(cat "$OUT/sim-MAIN2" 2>/dev/null); SE=$(cat "$OUT/sim-SE" 2>/dev/null)
   IPAD=$(cat "$OUT/sim-IPAD" 2>/dev/null); I18=$(cat "$OUT/sim-I18" 2>/dev/null)
 else

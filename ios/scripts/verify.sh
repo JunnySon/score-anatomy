@@ -35,13 +35,17 @@ PARALLEL=1
 
 log() { printf '[verify %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 
+KILLED_PIDS=""
 kill_tree() {
   # 프로세스와 그 아래 프로세스 모두에 TERM. 위부터 멈춰서 갈래가 다음 xcodebuild 를 새로 켜지 못하게 한다.
-  # bash 3.2 라서 프로세스 묶음 대신 pgrep -P 로 따라간다(멈추기 전에 아래 목록을 받아 둔다).
+  # bash 3.2 라서 프로세스 묶음 대신 pgrep -P 로 따라간다. 멈추기 전과 뒤에 아래 목록을 받아, 그 사이에 새로 켠 것도 잡는다.
+  # 멈춘 프로세스는 KILLED_PIDS 에 모아 cleanup 이 끝나기를 기다린다.
   local child children
   children=$(pgrep -P "$1" 2>/dev/null)
   kill -TERM "$1" >/dev/null 2>&1 || true
-  for child in $children; do kill_tree "$child"; done
+  KILLED_PIDS="$KILLED_PIDS $1"
+  children="$children $(pgrep -P "$1" 2>/dev/null)"
+  for child in $(printf '%s\n' $children | sort -u); do kill_tree "$child"; done
 }
 
 cleanup() {
@@ -54,6 +58,15 @@ cleanup() {
     fi
   done
   for pid in $LANE_PIDS; do wait "$pid" 2>/dev/null || true; done
+  # 갈래 아래의 xcodebuild 는 이 셸의 자식이 아니라 wait 로 기다릴 수 없다. 60초까지 끝나기를 보고, 남으면 KILL 한다.
+  local alive
+  for _ in $(seq 1 120); do
+    alive=""
+    for pid in $KILLED_PIDS; do kill -0 "$pid" >/dev/null 2>&1 && alive="$alive $pid"; done
+    [ -n "$alive" ] || break
+    sleep 0.5
+  done
+  for pid in $alive; do kill -KILL "$pid" >/dev/null 2>&1 || true; done
   # 동시에 만들던 시뮬레이터는 멈추지 않고 끝나기를 기다린다(만들기 중간에 멈추면 목록에 없는 기기가 남을 수 있다).
   # 끝나야 UDID 가 아래 목록에 들어가 지워진다.
   for pid in $CREATE_PIDS; do wait "$pid" 2>/dev/null || true; done
@@ -442,13 +455,13 @@ MAIN_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAn
   ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
 # 동시 실행에서는 박자에 민감한 테스트(MAIN_TIMING, IOS18_TIMING)를 빼고 돌린 뒤, 동시 실행이 끝나면 같은 기기에서 혼자 돌린다.
 # 2026-12-07 에 넷으로 동시에 돌렸을 때 빠른 누름(iOS 18)과 글자 크기, 다리 테스트가 기계가 바빠 실패했다(결정기록 11장).
+# 셋 모두 혼자 도는 쪽에 둔다(글자 크기는 켜자마자 한 번 읽고, 다리는 첫 저장을 5초만 기다린다).
 # MAIN_REST 와 MAIN_TIMING 을 합치면 MAIN_ALL, IOS18_REST 와 IOS18_TIMING 을 합치면 IOS18_ALL 이다.
-MAIN_TIMING=(ScoreAnatomyUITests/RhythmTests ScoreAnatomyUITests/FastTapTests)
-MAIN_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests
-  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
+MAIN_TIMING=(ScoreAnatomyUITests/RhythmTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
   ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize
-  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests
-  ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
+  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests)
+MAIN_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests
+  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
   ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/WebFixScreenTests
   ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
 IOS18_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/RemoteFetchTests)
@@ -494,9 +507,12 @@ lane_small() {
     run_ui se "$SE" iphonese ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/SmallScreenTests ScoreAnatomyUITests/CaptureTests \
       ScoreAnatomyUITests/WebFixScreenTests/testKeypadPanelReachesScreenBottom
     dark_capture se-dark "$SE" iphonese
+    # 동시 실행에서는 다 쓴 기기를 바로 끈다(다른 갈래의 짐을 덜려고). 차례 실행은 예전처럼 끝까지 켜 둔다.
+    [ "$PARALLEL" = 1 ] && { xcrun simctl shutdown "$SE" >/dev/null 2>&1 || true; }
   fi
   if [ -n "$IPAD" ]; then
     run_ui ipad "$IPAD" ipad ScoreAnatomyUITests/StartScreenTests
+    [ "$PARALLEL" = 1 ] && { xcrun simctl shutdown "$IPAD" >/dev/null 2>&1 || true; }
   fi
 }
 # 10. 최소 버전(iOS 18): 받은 목록
@@ -511,17 +527,21 @@ if [ "$PARALLEL" = 1 ]; then
   # 갈래마다 TEST_RUNNER_SA_OUT 과 결과 묶음 이름이 달라서 결과 파일이 겹치지 않는다.
   start_exam_server second
   URL_second=$STARTED_URL
-  [ -n "$URL_second" ] || log "시험 서버(second)를 켜지 못했다(그 갈래의 받기 테스트가 실패로 남는다)"
-  meta verifyMode "동시(갈래 둘: iPhone 17 의 main, main-dark, live / iPhone SE 3세대 se, se-dark, iPad ipad, iOS 18 ios18 차례로. 그 뒤 박자와 빠른 누름 main-timing, ios18-timing, 누름 측정, Release 를 하나씩)"
+  if [ -n "$URL_second" ]; then
+    meta examServerSecond "켜짐(127.0.0.1)"
+  else
+    meta examServerSecond "켜지 못함"
+    log "시험 서버(second)를 켜지 못했다(그 갈래의 받기 테스트가 실패로 남는다)"
+  fi
+  meta verifyMode "동시(갈래 둘: iPhone 17 의 main, main-dark, live / iPhone SE 3세대 se, se-dark, iPad ipad, iOS 18 ios18 차례로. 그 뒤 박자, 빠른 누름, 글자 크기, 다리의 main-timing 과 빠른 누름의 ios18-timing, 누름 측정, Release 를 하나씩)"
   log "동시 실행 시작(둘째 갈래 시험 서버: ${URL_second:-없음})"
   (lane_main "${MAIN_REST[@]}") &
   LANE_PIDS="$LANE_PIDS $!"
-  (use_exam_server "$URL_second"; lane_small; lane_ios18 "${IOS18_REST[@]}"
-   for udid in $SE $IPAD; do xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; done) &
+  (use_exam_server "$URL_second"; lane_small; lane_ios18 "${IOS18_REST[@]}") &
   LANE_PIDS="$LANE_PIDS $!"
   for pid in $LANE_PIDS; do wait "$pid"; done
   LANE_PIDS=""
-  log "동시 실행 끝. 박자와 빠른 누름 테스트를 하나씩 돌린다"
+  log "동시 실행 끝. 박자, 빠른 누름, 글자 크기, 다리 테스트를 하나씩 돌린다"
   run_ui main-timing "$MAIN" iphone17 "${MAIN_TIMING[@]}"
   if [ -n "$I18" ]; then run_ui ios18-timing "$I18" ios18 "${IOS18_TIMING[@]}"; fi
 else

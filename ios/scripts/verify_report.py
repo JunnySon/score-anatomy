@@ -719,7 +719,7 @@ def cmd_render(out_dir, doc_path):
     unit = load(os.path.join(out_dir, "unit.json"), {})
     unit18 = load(os.path.join(out_dir, "unit18.json"), {})
     main_ui = load(os.path.join(out_dir, "ui-main.json"), {})
-    # 동시 실행(verify.sh 의 SA_VERIFY_PARALLEL)에서는 박자와 빠른 누름 테스트가 동시 실행 뒤 따로(main-timing, ios18-timing) 돈다.
+    # 동시 실행(verify.sh 의 SA_VERIFY_PARALLEL)에서는 박자, 빠른 누름, 글자 크기, 다리 테스트가 동시 실행 뒤 따로(main-timing, ios18-timing) 돈다.
     # 판정은 같은 기기의 묶음을 합쳐서 한다.
     main_timing_ui = load(os.path.join(out_dir, "ui-main-timing.json"), {})
     ios18_timing_ui = load(os.path.join(out_dir, "ui-ios18-timing.json"), {})
@@ -970,8 +970,10 @@ def cmd_render(out_dir, doc_path):
             simulators += f", iPhone 16 (iOS {device['osVersion']}, 첫 누름)"
             break
     lines.append(f"- 시뮬레이터(검증에 쓰려고 새로 만들고 끝나면 지움): {simulators}")
+    if env.get("examServerSecond") and env["examServerSecond"] != "켜짐(127.0.0.1)":
+        lines.append(f"- 둘째 갈래(SE, iPad, iOS 18)의 시험 서버: {env['examServerSecond']}. 그 갈래의 받기 테스트는 건너뛰어 실패로 남아요.")
     if env.get("verifyMode"):
-        overlap = " 동시에 돈 묶음의 걸린 시간은 다른 시뮬레이터가 함께 돌 때 잰 것이에요. 박자와 빠른 누름 테스트(5번, 빠른 누름 간격)와 22번 누름 측정은 다른 실행과 겹치지 않아요." if env["verifyMode"].startswith("동시") else ""
+        overlap = " 동시에 돈 묶음의 걸린 시간은 다른 시뮬레이터가 함께 돌 때 잰 것이에요. 박자, 빠른 누름, 글자 크기, 다리 테스트와 22번 누름 측정은 다른 실행과 겹치지 않아요." if env["verifyMode"].startswith("동시") else ""
         lines.append(f"- 화면 테스트 돌리는 방식: {env['verifyMode']}.{overlap}")
     lines.append(f"- 데스크톱 폴더 대응: 테스트 빌드에만 링커 설정 `-Wl,-S`(디버그 맵 빼기)를 덧붙였어요. 테스트 바이너리의 디버그 맵 항목 {env.get('testDebugMapEntries', '?')}개(0이어야 해요). 이유는 docs/ios_결정기록.md 에 있어요. 앱 코드와 프로젝트 설정은 그대로예요.")
     lines.append("")

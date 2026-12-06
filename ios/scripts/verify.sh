@@ -3,6 +3,8 @@
 # docs/ios_검증결과.md 를 쓴다. 저장소 어디에서 불러도 된다: ios/scripts/verify.sh
 #
 # 이 맥에 남기는 것: 빌드 산출물과 테스트 결과는 ios/build 에만 둔다(-derivedDataPath ios/build).
+# 결과(로그, 테스트 결과 묶음)는 실행마다 새로 만드는 ios/build/verify/run-날짜-시각.임의 에 두고, 앞선 실행의 것은 지우지 않는다.
+# SA_KEEP_DOC_CAPTURES=1 이면 문서 캡처(docs/screens-ios)를 바꾸지 않는다(없거나 1 이 아니면 이번 캡처로 바꾼다).
 # 검증에 쓸 시뮬레이터는 이름이 "SA검증-" 으로 시작하게 새로 만들고, 끝나면(중간에 멈춰도) 지운다.
 # 원래 있던 시뮬레이터와 시스템 설정은 건드리지 않는다. 언어와 지역은 실행 인자로 준다(화면 테스트 쪽).
 # 시험 자료 받기 테스트에 쓰는 시험 서버(ios/scripts/exam_server.py)는 127.0.0.1 에서만 열고 끝나면(중간에 멈춰도) 끈다.
@@ -121,15 +123,15 @@ run_ui() {
 
 CAPTURE_REL="docs/screens-ios"
 HELD_REL="docs/ios_누름기록/verify"
+# 이번 실행의 결과는 늘 새로 만드는 결과 폴더(ios/build/verify/run-날짜-시각.임의)에 쓰고, 누름 원본은 docs/ios_누름기록/verify
+# 아래의 같은 이름 폴더에 쓴다. 앞선 실행의 결과 폴더와 누름 원본 폴더는 지우지 않는다(인계 기록이 원본으로 가리키는 것이 있다.
+# 지울지는 사람이 정한다. docs/ios_결정기록.md 10장).
+mkdir -p "$OUT" || exit 2
+OUT=$(mktemp -d "$OUT/run-$(date +%Y%m%d-%H%M%S).XXXXXX") || exit 2
+HELD_REL="$HELD_REL/${OUT##*/}"
 if [ "${SA_KEEP_DOC_CAPTURES:-0}" = 1 ]; then
-  # 기존 문서 캡처와 앞서 실행한 사람의 결과를 보존하고 이번 결과끼리만 비교한다.
-  mkdir -p "$OUT" || exit 2
-  OUT=$(mktemp -d "$OUT/run-$(date +%Y%m%d-%H%M%S).XXXXXX") || exit 2
+  # 문서 캡처(docs/screens-ios)는 그대로 두고 이번 캡처는 결과 폴더의 screens-ios 에 모은다.
   CAPTURE_REL="${OUT#"$REPO"/}/screens-ios"
-  HELD_REL="$HELD_REL/${OUT##*/}"
-else
-  rm -rf "$OUT"
-  mkdir -p "$OUT"
 fi
 CREATED_LIST="$OUT/created-sims.txt"
 : > "$CREATED_LIST" || exit 2
@@ -264,15 +266,18 @@ meta deviceKeyScan "$(grep -h '테스트 키 검사: 배포용 앱의 파일' "$
 
 # 19. 테스트 전용 키가 든 Release 빌드는 실패해야 한다(작업 지시서 4의 3-3, docs/시험_배포_규격.md 3-1 의 3번).
 # 저장소 밖(ios/build 아래)에 프로젝트를 복사해 일부러 넣고 Release 로 빌드한다. 저장소의 파일은 고치지 않는다.
+# 검사 목록 밖의 폴더가 든 빌드와, 시험용 빌드라는 알림(SA_KEY_SCAN_TEST_BUILD) 없이 한 시험용 빌드도 실패해야 한다(docs/ios_결정기록.md 5장).
 keytest() {
-  # 이름, 기대하는 오류 글자, 준비 함수
+  # 이름, 기대하는 오류 글자, 준비 함수, 그다음은 이 빌드에만 더할 설정과 빌드 동작(없으면 build)
   local name=$1 expect=$2 prepare=$3 dir="$OUT/keytest-$1"
+  shift 3
+  [ $# -gt 0 ] || set -- build
   rm -rf "$dir" && mkdir -p "$dir/exam-data"
   rsync -a --exclude build --exclude .tools "$IOS_DIR/" "$dir/ios/"
   "$prepare" "$dir"
   if ! (cd "$dir/ios" && xcodegen generate --quiet >/dev/null 2>&1); then meta "keytest$name" "확인하지 못함(XcodeGen)"; return; fi
   if xcodebuild -project "$dir/ios/ScoreAnatomy.xcodeproj" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS Simulator' \
-      -derivedDataPath "$dir/dd" build > "$OUT/keytest-$name.log" 2>&1; then
+      -derivedDataPath "$dir/dd" "$@" > "$OUT/keytest-$name.log" 2>&1; then
     meta "keytest$name" "빌드 성공(실패해야 함)"
   elif grep -Fq "$expect" "$OUT/keytest-$name.log"; then
     meta "keytest$name" "빌드 실패(기대대로)"
@@ -285,6 +290,11 @@ TEST_KEY=$(cat "$REPO/exam-data/testdata/test-only-public-key.txt" | tr -d '\r\n
 # 배포용 묶음(폴더째 그대로 복사되는 파일)의 끝에 테스트 공개 키를 주석으로 붙인다.
 prepare_embedded() { printf '<!-- %s -->\n' "$TEST_KEY" >> "$1/ios/ScoreAnatomy/Web/app-release/index.html"; }
 prepare_unknown() { printf 'x\n' > "$1/ios/ScoreAnatomy/Resources/selftest-extra.txt"; }
+# 배포용 묶음 안에 검사 목록에 없는 폴더를 만든다(묶음은 폴더째 복사되어 앱의 app-release/selftest-folder 가 된다).
+# 2026-11-30 까지는 샌드박스가 이 폴더를 막는 자리(데스크톱)에서 안의 파일을 보지 못하고 빌드가 성공했다.
+prepare_folder() { mkdir -p "$1/ios/ScoreAnatomy/Web/app-release/selftest-folder" && printf 'x\n' > "$1/ios/ScoreAnatomy/Web/app-release/selftest-folder/selftest-extra.txt"; }
+# 아무것도 바꾸지 않는다(SA_KEY_SCAN_TEST_BUILD 없이 시험용 빌드만 한다. 앱에 XCTest 프레임워크와 단위 테스트 꾸러미가 들어간다).
+prepare_nothing() { :; }
 prepare_install() { printf '%s\n' "$TEST_KEY" > "$1/exam-data/public-key.txt"; }
 prepare_second() {
   # 두 번째 테스트 공개 키의 바이트와 테스트 비밀 키 씨앗의 16진수를 별도 복사본에만 넣는다.
@@ -299,8 +309,19 @@ with pathlib.Path(sys.argv[2]).open("ab") as f:
     f.write(keys["테스트 전용 비밀 키 씨앗(score-anatomy/test-only-other-key/v1)"].hex().encode("ascii"))
 PYKEY
 }
+# 19. 배포용 앱 검사의 판정 규칙 단위 테스트(빌드 없이): 열지 못한 폴더와 파일, 목록 밖 폴더, 링크, 시험용 빌드에만 생기는 것.
+# 빌드 단계와 같은 python3(Xcode 의 것, 빌드 단계의 PATH 에서 먼저 잡힌다)로 돌린다.
+log "19. 배포용 앱 검사의 단위 테스트"
+unit_py=$(xcrun python3 -c 'import platform; print(platform.python_version())' 2>/dev/null || echo "?")
+if xcrun python3 -B "$IOS_DIR/scripts/exam_key_test.py" > "$OUT/exam-key-test.log" 2>&1; then
+  unit_ran=$(sed -n 's/^Ran \([0-9]*\) tests* in .*/\1/p' "$OUT/exam-key-test.log" | head -1)
+  unit_skip=$(sed -n 's/^OK (skipped=\([0-9]*\)).*/\1/p' "$OUT/exam-key-test.log" | head -1)
+  meta keyScanUnit "통과(${unit_ran:-?}개, 건너뜀 ${unit_skip:-0}개, Python $unit_py)"
+else
+  meta keyScanUnit "실패(로그 exam-key-test.log, Python $unit_py)"
+fi
 if [ "$(xcodegen --version 2>/dev/null)" = "Version: 2.47.0" ]; then
-  log "19. 테스트 키를 넣은 Release 빌드 네 가지(실패해야 함)"
+  log "19. 테스트 키나 검사 목록 밖의 것을 넣은 Release 빌드 여섯 가지(실패해야 함)"
   keytest Embedded "배포용 앱 검사: app-release/index.html: 테스트 전용 공개 키(지문 f7e7dc5cfc6ce2a0), base64" prepare_embedded
   keytest UnknownFile "배포용 앱 검사: selftest-extra.txt: 검사 목록" prepare_unknown
   keytest Second "배포용 앱 검사: app-release/index.html: 테스트 전용 공개 키(지문 99e0a1fa9d0331bc), 바이트 그대로" prepare_second
@@ -308,8 +329,11 @@ if [ "$(xcodegen --version 2>/dev/null)" = "Version: 2.47.0" ]; then
     meta keytestSecond "둘째 테스트 키의 씨앗을 검출한 기록 없음"
   fi
   keytest Install "exam-data/public-key.txt 가 테스트 전용 공개 키(지문 f7e7dc5cfc6ce2a0)예요" prepare_install
+  keytest UnlistedFolder "배포용 앱 검사: app-release/selftest-folder/: 검사 목록" prepare_folder
+  keytest TestBuildFlag "배포용 앱 검사: Frameworks/: 이 앱에서는 시험용 빌드(build-for-testing)에만 생기는 폴더" prepare_nothing \
+    ENABLE_TESTABILITY=YES build-for-testing
 else
-  for n in Embedded Second UnknownFile Install; do meta "keytest$n" "확인하지 못함(XcodeGen 2.47.0 필요)"; done
+  for n in Embedded Second UnknownFile Install UnlistedFolder TestBuildFlag; do meta "keytest$n" "확인하지 못함(XcodeGen 2.47.0 필요)"; done
 fi
 
 # 21. 출시 준비(기록용): 아직 없는 것.
@@ -449,10 +473,13 @@ done
 
 # ---------------------------------------------------------------- 추가: Release 구성으로 켜기
 # 1번의 Release 앱 검사를 마친 뒤에 한다. 화면 테스트를 붙이려고 이 빌드에만 ENABLE_TESTABILITY 를 켠다(코드는 같다).
+# 시험용 빌드라서 Xcode 가 앱에 XCTest 프레임워크와 단위 테스트 꾸러미를 넣는다. 배포용 앱 검사에 그것을 SA_KEY_SCAN_TEST_BUILD=YES 로
+# 알린다(그 이름들만 안을 읽지 않고 건너뛴다. docs/ios_결정기록.md 5장). 알리지 않으면 검사가 이 빌드를 실패시킨다(19번 TestBuildFlag).
 if [ "$gesture_stop" = 0 ]; then
   log "Release 구성으로 켜기"
   xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -destination "platform=iOS Simulator,id=$MAIN" -derivedDataPath "$BUILD" \
-    "$TEST_LDFLAGS" ENABLE_TESTABILITY=YES build-for-testing > "$OUT/build-release-tests.log" 2>&1 || log "Release 테스트 빌드 실패(로그: $OUT/build-release-tests.log)"
+    "$TEST_LDFLAGS" ENABLE_TESTABILITY=YES SA_KEY_SCAN_TEST_BUILD=YES build-for-testing > "$OUT/build-release-tests.log" 2>&1 || log "Release 테스트 빌드 실패(로그: $OUT/build-release-tests.log)"
+  meta releaseTestKeyScan "$(grep -h '테스트 키 검사: 배포용 앱의 파일' "$OUT/build-release-tests.log" | tail -1 | sed 's/^ *//')"
   mkdir -p "$OUT/runs/release" "$OUT/runs/release-look"
   # 15. 배포용 묶음의 모양(작업 지시서 3-2의 3-3): Release 앱은 기록 위치를 바꾸는 장치가 없어 앱 저장 공간을 쓴다. 앞 실행의
   # 기록이 남지 않게 앱을 지운 뒤(xcodebuild 가 다시 깐다) Debug 와 같은 새 상태에서 시작한다. Debug 쪽은 위의 주 기기 실행이 찍었다.
@@ -491,8 +518,7 @@ for config in Debug Release; do
 done
 
 # 22. 3-2 되풀이 재기의 이벤트 기록(사라진 경우, 채운 경우, 세 번 누름)을 docs 아래 글자 파일로.
-# 개발 중에 남긴 기록(docs/ios_누름기록/개발용-*)은 두고 verify 의 기록만 바꾼다.
-rm -rf "$REPO/$HELD_REL"
+# 이번 실행의 폴더(결과 폴더와 같은 이름)에만 쓴다. 앞선 실행의 폴더와 개발 중에 남긴 기록(docs/ios_누름기록/개발용-*)은 그대로 둔다.
 mkdir -p "$REPO/$HELD_REL"
 for run in held18 held26 main ios18; do
   cp "$OUT/runs/$run/held"/*.txt "$REPO/$HELD_REL/" 2>/dev/null || true

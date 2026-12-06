@@ -15,7 +15,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.3.5"
+    MARKETING_VERSION: "0.3.6"
     CURRENT_PROJECT_VERSION: "1"
     # 서명 팀(DEVELOPMENT_TEAM)과 번들 ID(SA_BUNDLE_ID)는 Config/Shared.xcconfig 에 둔다.
     # 여기에 적으면 xcconfig 보다 앞서서 Config/Signing.local.xcconfig 로 덮어쓸 수 없게 된다(README 참고).
@@ -77,7 +77,12 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/exam-public-key.txt
         script: python3 "${SRCROOT}/scripts/exam_key.py" install
       # Release 빌드에서 앱 안의 파일을 모두 훑어 테스트 전용 키가 있으면 빌드를 실패시킨다(3-1 의 3번).
-      # 빌드 스크립트 샌드박스는 입력으로 적은 파일만 읽게 해서, 앱 안의 파일을 하나씩 적는다. 여기 없는 파일이 앱에 생기면 빌드가 실패한다.
+      # 빌드 스크립트 샌드박스는 입력으로 적은 파일과 그 위 폴더만 읽게 해서, 앱 안의 파일을 하나씩 적는다.
+      # 여기 없는 파일이나 폴더가 앱에 생기면 빌드가 실패한다(검사는 폴더를 이름으로 가려서, 저장소 자리와 상관없이 같은 판정이다).
+      # 끝의 두 줄은 시험용 빌드(build-for-testing)에만 생기는 Frameworks 와 PlugIns 폴더다. 빌드 설정 SA_KEY_SCAN_TEST_BUILD=YES
+      # (verify.sh 의 Release 시험용 빌드만 준다)일 때만 값이 있고(아래 settings 의 SA_KEY_SCAN_*_YES), 그때 샌드박스가 두 폴더의
+      # 목록을 읽게 해 줘서 안에 있는 것을 이름으로 가려낸다(exam_key.py 의 TEST_BUILD_ONLY). 그 밖의 빌드에서는 빈 값이라 입력이 아니다.
+      # 늘 적으면 Xcode 가 배포용 앱에도 빈 Frameworks 와 PlugIns 폴더를 만든다(2026-12-01 에 해 봄).
       - name: 배포용 앱의 테스트 키 검사
         basedOnDependencyAnalysis: false
         inputFiles:
@@ -92,6 +97,8 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/manifest.json
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/app-release/index.html
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/exam-public-key.txt
+          - $(SA_KEY_SCAN_FRAMEWORKS_$(SA_KEY_SCAN_TEST_BUILD))
+          - $(SA_KEY_SCAN_PLUGINS_$(SA_KEY_SCAN_TEST_BUILD))
         script: python3 "${SRCROOT}/scripts/exam_key.py" scan
     settings:
       base:
@@ -102,6 +109,9 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: ScoreAnatomy/Info.plist
         SUPPORTS_MACCATALYST: NO
+        # 배포용 앱 검사가 시험용 빌드(SA_KEY_SCAN_TEST_BUILD=YES)에서만 입력으로 더하는 두 폴더(위의 postBuildScripts 참고).
+        SA_KEY_SCAN_FRAMEWORKS_YES: $(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)
+        SA_KEY_SCAN_PLUGINS_YES: $(TARGET_BUILD_DIR)/$(PLUGINS_FOLDER_PATH)
       configs:
         # Debug 는 시험용 묶음(app-test)만, Release 는 배포용 묶음(app-release)만 싣는다.
         # Release 에서는 DEBUG 전용 코드 파일(Debug 폴더의 Debug*.swift)도 빌드에서 뺀다.

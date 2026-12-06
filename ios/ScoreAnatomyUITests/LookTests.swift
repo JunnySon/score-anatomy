@@ -13,6 +13,7 @@ import XCTest
 ///   2. 이름이 있는 접근성 요소: 한쪽에만 있는 요소, 자리나 크기가 1pt 넘게 다른 요소. Debug 에만 있어도 되는 것은 기록 화면의
 ///      준비 중인 기능 목록과 "테스트 진행자용" 링크뿐이고(입력 방식 전환은 일반 화면에 없다), 그 아래의 요소는 크기만 본다.
 ///   3. 요소마다 각자의 자리에서 잘라 견준 화소: 채널 차이 8 넘는 화소가 0.5% 넘으면 다르다.
+///   이름이 날짜나 시각만 다른 요소(두 실행 사이에 자정이 지남)는 그 상자 안의 화소를 1과 3에서 빼고 dateDiffers 에 적는다(자리와 크기는 2대로 본다).
 ///   기록 화면을 맨 아래까지 내린 것(08b)은 요소의 있고 없음만 본다. 결과는 SA_LOOK/compare.json 에 적고, 차이가 있으면 실패한다.
 @MainActor
 final class LookTests: XCTestCase {
@@ -156,6 +157,8 @@ final class LookTests: XCTestCase {
     private struct Item {
         let type: Int
         let label: String
+        /// 날짜와 시각을 지우기 전의 이름. 두 구성의 이름이 날짜나 시각만 다른지 볼 때 쓴다.
+        let raw: String
         let frame: CGRect
         var key: String { "\(type)|\(label)" }
     }
@@ -171,7 +174,8 @@ final class LookTests: XCTestCase {
         let data = try Data(contentsOf: dir.appendingPathComponent("\(name).json"))
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         let items = (json["items"] as? [[String: Any]] ?? []).map { d in
-            Item(type: d["type"] as? Int ?? 0, label: Self.normalized(d["label"] as? String ?? ""),
+            let raw = d["label"] as? String ?? ""
+            return Item(type: d["type"] as? Int ?? 0, label: Self.normalized(raw), raw: raw,
                  frame: CGRect(x: d["x"] as? Double ?? 0, y: d["y"] as? Double ?? 0, width: d["w"] as? Double ?? 0, height: d["h"] as? Double ?? 0))
         }
         let cg = UIImage(contentsOfFile: dir.appendingPathComponent("\(name).png").path)?.cgImage
@@ -183,13 +187,17 @@ final class LookTests: XCTestCase {
         Self.debugOnly.contains { label.contains($0) }
     }
 
-    /// 두 캡처의 [0, height) 줄(pt)에서 채널 차이가 8 넘는 화소의 수.
-    private func fullDifference(_ a: PixelGrid, _ b: PixelGrid, height: CGFloat) -> Int {
+    /// 두 캡처의 [0, height) 줄(pt)에서 채널 차이가 8 넘는 화소의 수. skip(pt) 안의 화소는 세지 않는다.
+    private func fullDifference(_ a: PixelGrid, _ b: PixelGrid, height: CGFloat, skip: [CGRect] = []) -> Int {
         guard a.width == b.width, a.height == b.height else { return Int.max }
         let rows = min(a.height, Int(height * a.scale))
+        let holes = skip.map { CGRect(x: $0.minX * a.scale, y: $0.minY * a.scale, width: $0.width * a.scale, height: $0.height * a.scale) }
         var differ = 0
         for y in 0..<rows {
-            for x in 0..<a.width where PixelGrid.distance(a.rgb(x: x, y: y), b.rgb(x: x, y: y)) > 8 { differ += 1 }
+            for x in 0..<a.width where PixelGrid.distance(a.rgb(x: x, y: y), b.rgb(x: x, y: y)) > 8 {
+                let p = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
+                if !holes.contains(where: { $0.contains(p) }) { differ += 1 }
+            }
         }
         return differ
     }
@@ -246,8 +254,9 @@ final class LookTests: XCTestCase {
             // 몇 화소 위까지 그려져서(개발용 실행에서 제목 글자가 상자 위 6pt 까지 그려짐) 12pt 를 더 남긴다.
             let visibleDebugOnly = d.filter { allowedDebugOnly($0.label) && $0.frame.intersects(window) }
             let cut = visibleDebugOnly.isEmpty ? window.height : max(0, (visibleDebugOnly.map(\.frame.minY).min() ?? 0) - 12)
-            let full = fullDifference(a, b, height: cut)
-            if full > 30 { problems.append("\(name): 화면 전체 화소 차이 \(full)화소(위에서 \(Int(cut))pt 까지)") }
+            // 이름이 날짜나 시각만 다른 요소(Debug 와 Release 사이에 자정이 지나 기록 날짜가 바뀜)는 자리와 크기를 위처럼 보고,
+            // 그 상자 안의 화소는 화면 전체 화소에서도 요소별 화소에서도 견주지 않는다. 같은 날 돌리면 이름이 같아 그대로 엄하게 본다.
+            var dated: [CGRect] = [], datedLabels: [String] = []
             var positionDiffs: [String] = [], sizeDiffs: [String] = [], pixelDiffs: [String] = []
             var compared = 0
             var seen: [String: Int] = [:]
@@ -265,11 +274,19 @@ final class LookTests: XCTestCase {
                 if item.frame.maxY <= cut, abs(item.frame.minX - other.frame.minX) > 1 || abs(item.frame.minY - other.frame.minY) > 1 {
                     positionDiffs.append("\(text) (\(Int(item.frame.minX)),\(Int(item.frame.minY))) / (\(Int(other.frame.minX)),\(Int(other.frame.minY)))")
                 }
+                if item.raw != other.raw {
+                    dated.append(item.frame)
+                    dated.append(other.frame)
+                    datedLabels.append(text)
+                    continue
+                }
                 guard window.contains(item.frame), window.contains(other.frame), !visibleDebugOnly.contains(where: { $0.frame.intersects(item.frame) }) else { continue }
                 let diff = pixelDifference(a, item.frame, b, other.frame)
                 compared += 1
                 if diff.ratio > 0.005 { pixelDiffs.append("\(text) \(String(format: "%.3f", diff.ratio)) 최대 \(diff.max)") }
             }
+            let full = fullDifference(a, b, height: cut, skip: dated)
+            if full > 30 { problems.append("\(name): 화면 전체 화소 차이 \(full)화소(위에서 \(Int(cut))pt 까지)") }
             if !positionDiffs.isEmpty { problems.append("\(name): 자리가 다른 요소 \(positionDiffs)") }
             if !sizeDiffs.isEmpty { problems.append("\(name): 크기가 다른 요소 \(sizeDiffs)") }
             if !pixelDiffs.isEmpty { problems.append("\(name): 모양이 다른 요소 \(pixelDiffs)") }
@@ -279,6 +296,7 @@ final class LookTests: XCTestCase {
             row["sizeDiffs"] = sizeDiffs
             row["pixelCompared"] = compared
             row["pixelDiffs"] = pixelDiffs
+            row["dateDiffers"] = datedLabels
             report.append(row)
         }
         let data = try JSONSerialization.data(withJSONObject: ["screens": report, "problems": problems], options: [.prettyPrinted, .sortedKeys])

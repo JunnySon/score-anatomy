@@ -847,9 +847,12 @@ def cmd_render(out_dir, doc_path):
     look_screens = compare.get("screens", [])
     look_ok = all_passed(look_debug, 1) and all_passed(look_release, 1) and len(look_screens) == 9 and not compare.get("problems")
     only_debug = sorted({x for sc in look_screens for x in sc.get("onlyDebug", [])})
+    # 이름이 날짜나 시각만 다른 요소(Debug 와 Release 사이에 자정이 지남)는 LookTests 가 화소에서 뺐다. 그런 요소가 있을 때만 적는다.
+    dated = [f"{sc.get('screen')}: {x}" for sc in look_screens for x in sc.get("dateDiffers", [])]
+    dated_note = f"이름이 날짜나 시각만 달라 화소를 빼고 견준 요소 {len(dated)}개({'; '.join(dated)}). " if dated else ""
     add(15, "추가: Release 와 Debug 의 화면 모양(3-3)", "통과" if look_ok else "실패",
         f"Debug {fmt_tests(look_debug)}, Release {fmt_tests(look_release)}. 견준 화면 {len(look_screens)}개, 화면 전체(기록 화면은 Debug 전용 목록의 12pt 위까지) 화소 차이(채널 8 넘음) {sum(sc.get('fullDiffPixels', 0) for sc in look_screens)}화소, 자리가 다른 요소 {sum(len(sc.get('positionDiffs', [])) for sc in look_screens)}개, 화소를 견준 요소 {sum(sc.get('pixelCompared', 0) for sc in look_screens)}개, "
-        f"크기가 다른 요소 {sum(len(sc.get('sizeDiffs', [])) for sc in look_screens)}개, 모양이 다른 요소 {sum(len(sc.get('pixelDiffs', [])) for sc in look_screens)}개, Release 에만 있는 요소 {sum(len(sc.get('onlyRelease', [])) for sc in look_screens)}개. "
+        f"크기가 다른 요소 {sum(len(sc.get('sizeDiffs', [])) for sc in look_screens)}개, 모양이 다른 요소 {sum(len(sc.get('pixelDiffs', [])) for sc in look_screens)}개, Release 에만 있는 요소 {sum(len(sc.get('onlyRelease', [])) for sc in look_screens)}개. {dated_note}"
         f"Debug 에만 있는 요소: {', '.join(only_debug) if only_debug else '없음'}. 문제: {'; '.join(compare.get('problems', [])) or '없음'}",
         "8화면(기록 화면은 맨 위와 맨 아래 둘)을 같은 누름으로 가서 찍고, 달라도 되는 곳(기록 화면의 준비 중인 기능 목록과 진행자용 링크)만 다름")
 
@@ -1103,7 +1106,7 @@ def cmd_render(out_dir, doc_path):
     lines.append("")
     lines.append("## Release 와 Debug 의 화면 모양(3-3)")
     lines.append("")
-    lines.append(f"같은 테스트(LookTests)를 Debug 와 Release 로 돌려 같은 누름으로 같은 화면까지 가서 찍었어요(Release 에는 상태를 심는 장치가 없어요). 캡처는 {captures_path}/release/debug 와 {captures_path}/release/release 에 있어요. 세 가지로 견줬어요. 화면 전체의 화소(채널 차이 8 넘는 화소가 30개 넘으면 다름, 기록 화면은 Debug 전용 목록의 위 끝에서 12pt 위까지), 이름이 있는 접근성 요소의 있고 없음과 자리와 크기(1pt 넘게 다르면 다름, 기록 화면의 Debug 전용 목록 아래는 크기만), 요소마다 각자의 자리에서 잘라 견준 화소(채널 차이 8 넘는 화소가 0.5% 넘으면 다름)예요. 기록 화면은 맨 위에서 찍고(08-기록), 맨 아래까지 내린 것(08b-기록-아래)은 요소의 있고 없음만 견줘요.")
+    lines.append(f"같은 테스트(LookTests)를 Debug 와 Release 로 돌려 같은 누름으로 같은 화면까지 가서 찍었어요(Release 에는 상태를 심는 장치가 없어요). 캡처는 {captures_path}/release/debug 와 {captures_path}/release/release 에 있어요. 세 가지로 견줬어요. 화면 전체의 화소(채널 차이 8 넘는 화소가 30개 넘으면 다름, 기록 화면은 Debug 전용 목록의 위 끝에서 12pt 위까지), 이름이 있는 접근성 요소의 있고 없음과 자리와 크기(1pt 넘게 다르면 다름, 기록 화면의 Debug 전용 목록 아래는 크기만), 요소마다 각자의 자리에서 잘라 견준 화소(채널 차이 8 넘는 화소가 0.5% 넘으면 다름)예요. 짝지은 두 요소의 이름이 날짜나 시각만 다르면(두 실행 사이에 자정이 지남) 그 상자의 화소는 첫째와 셋째에서 빼요. 기록 화면은 맨 위에서 찍고(08-기록), 맨 아래까지 내린 것(08b-기록-아래)은 요소의 있고 없음만 견줘요.")
     lines.append("")
     lines.append("| 화면 | 요소(Debug/Release) | Debug 에만 | Release 에만 | 화면 전체 화소 차이(견준 높이) | 자리 다름 | 크기 다름 | 화소를 견준 요소 | 모양 다름 |")
     lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")

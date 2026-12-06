@@ -518,6 +518,20 @@ class RenderTest(unittest.TestCase):
         self.assertTrue(all(line.startswith("- `") for line in numbers), numbers)
         self.assertEqual(numbers[3], "- `" + self.prefix + self.fill + "\\`")
 
+    def test_date_differs_note_only_when_present(self):
+        # LookTests 가 날짜만 다른 요소를 화소에서 뺐을 때만 15번에 적는다. 없으면 문구가 없다.
+        os.makedirs(os.path.join(self.dir, "look"))
+        screens = [{"screen": f"s{i}", "fullDiffPixels": 0, "dateDiffers": []} for i in range(9)]
+        with open(os.path.join(self.dir, "look", "compare.json"), "w", encoding="utf-8") as f:
+            json.dump({"screens": screens, "problems": []}, f, ensure_ascii=False)
+        text, _, _ = self.render()
+        self.assertNotIn("날짜나 시각만 달라", text)
+        screens[7]["dateDiffers"] = ["기록 열기, (날짜), 78점", "기록 지우기, (날짜), 78점"]
+        with open(os.path.join(self.dir, "look", "compare.json"), "w", encoding="utf-8") as f:
+            json.dump({"screens": screens, "problems": []}, f, ensure_ascii=False)
+        text, _, _ = self.render()
+        self.assertIn("이름이 날짜나 시각만 달라 화소를 빼고 견준 요소 2개(s7: 기록 열기, (날짜), 78점; s7: 기록 지우기, (날짜), 78점).", text)
+
     def test_line_breaks_in_data_are_guarded(self):
         # json.dumps(ensure_ascii=False) 는 U+2028 을 그대로 두고 render 는 splitlines 로 줄을 나눈다. 막기는 나눈 줄을 봐야 한다.
         with open(os.path.join(self.dir, "runs", "main", "metrics.jsonl"), "a", encoding="utf-8") as f:

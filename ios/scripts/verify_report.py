@@ -719,6 +719,8 @@ def cmd_render(out_dir, doc_path):
     unit = load(os.path.join(out_dir, "unit.json"), {})
     unit18 = load(os.path.join(out_dir, "unit18.json"), {})
     main_ui = load(os.path.join(out_dir, "ui-main.json"), {})
+    # 동시 실행(verify.sh 의 SA_VERIFY_PARALLEL)에서는 주 묶음의 절반이 둘째 iPhone 17 의 main2 에서 돈다. 판정은 둘을 합쳐서 한다.
+    main2_ui = load(os.path.join(out_dir, "ui-main2.json"), {})
     live = load(os.path.join(out_dir, "ui-live.json"), {})
     se_ui = load(os.path.join(out_dir, "ui-se.json"), {})
     ipad_ui = load(os.path.join(out_dir, "ui-ipad.json"), {})
@@ -750,7 +752,7 @@ def cmd_render(out_dir, doc_path):
     units_ok = str(env.get("unitExit")) == "0" and str(env.get("unit18Exit")) == "0"
     add(2, "단위 테스트", "통과" if units_ok and all_passed(unit_tests, 92) and all_passed(unit18_tests, 92) else "실패", f"iOS {env.get('mainRuntime')} {fmt_tests(unit_tests)}, iOS {env.get('ios18Runtime')} {fmt_tests(unit18_tests)}", "각각 92개 이상 실행, 실패 0, 건너뜀 0(받는 쪽 50개 포함, 17번)")
 
-    main_tests = tests_of(main_ui)
+    main_tests = tests_of(main_ui) + tests_of(main2_ui)
 
     def suite(name, tests=None):
         return [t for t in (tests if tests is not None else main_tests) if t["suite"] == name]
@@ -966,6 +968,9 @@ def cmd_render(out_dir, doc_path):
             simulators += f", iPhone 16 (iOS {device['osVersion']}, 첫 누름)"
             break
     lines.append(f"- 시뮬레이터(검증에 쓰려고 새로 만들고 끝나면 지움): {simulators}")
+    if env.get("verifyMode"):
+        overlap = " 동시에 돈 묶음의 걸린 시간과 간격 숫자는 다른 시뮬레이터가 함께 돌 때 잰 것이에요. 22번 누름 측정은 다른 실행과 겹치지 않아요." if env["verifyMode"].startswith("동시") else ""
+        lines.append(f"- 화면 테스트 돌리는 방식: {env['verifyMode']}.{overlap}")
     lines.append(f"- 데스크톱 폴더 대응: 테스트 빌드에만 링커 설정 `-Wl,-S`(디버그 맵 빼기)를 덧붙였어요. 테스트 바이너리의 디버그 맵 항목 {env.get('testDebugMapEntries', '?')}개(0이어야 해요). 이유는 docs/ios_결정기록.md 에 있어요. 앱 코드와 프로젝트 설정은 그대로예요.")
     lines.append("")
     lines.append("| 번호 | 항목 | 결과 | 숫자 | 최소 기준 |")
@@ -986,7 +991,7 @@ def cmd_render(out_dir, doc_path):
     main_dark_ui = load(os.path.join(out_dir, "ui-main-dark.json"), {})
     se_dark_ui = load(os.path.join(out_dir, "ui-se-dark.json"), {})
     release_look_ui = load(os.path.join(out_dir, "ui-release-look.json"), {})
-    for label, res in (("단위", unit), ("단위(iOS 18)", unit18), ("화면", main_ui), ("화면(어두운 화면)", main_dark_ui), ("화면", live), ("화면", se_ui), ("화면(어두운 화면)", se_dark_ui), ("화면", ipad_ui), ("화면(iOS 18)", ios18_ui), ("화면(Release 모양)", release_look_ui), ("화면(Release)", release_ui), ("화면(3-2 기록, iOS 18)", held18_ui), ("화면(3-2 기록, iOS 26)", held26_ui)):
+    for label, res in (("단위", unit), ("단위(iOS 18)", unit18), ("화면", main_ui), ("화면(둘째 iPhone 17)", main2_ui), ("화면(어두운 화면)", main_dark_ui), ("화면", live), ("화면", se_ui), ("화면(어두운 화면)", se_dark_ui), ("화면", ipad_ui), ("화면(iOS 18)", ios18_ui), ("화면(Release 모양)", release_look_ui), ("화면(Release)", release_ui), ("화면(3-2 기록, iOS 18)", held18_ui), ("화면(3-2 기록, iOS 26)", held26_ui)):
         for t in tests_of(res):
             dur = t.get("duration")
             lines.append(f"| {label} | {t['suite']}.{t['name']} | {res.get('device', '')} | {t['result']} | {dur:.1f} |" if isinstance(dur, (int, float)) else f"| {label} | {t['suite']}.{t['name']} | {res.get('device', '')} | {t['result']} | |")

@@ -532,6 +532,35 @@ class RenderTest(unittest.TestCase):
         text, _, _ = self.render()
         self.assertIn("이름이 날짜나 시각만 달라 화소를 빼고 견준 요소 2개(s7: 기록 열기, (날짜), 78점; s7: 기록 지우기, (날짜), 78점).", text)
 
+    def test_main2_tests_count_with_main(self):
+        # 동시 실행에서 주 묶음의 절반(main2)에서 돈 테스트도 판정에 들어가고, 테스트별 결과 표에 따로 적힌다.
+        def ui(name, suite):
+            summary = {"ok": True, "device": "iphone17", "tests": [{"suite": suite, "name": "testA", "result": "Passed", "duration": 1.0}]}
+            with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
+                json.dump(summary, f, ensure_ascii=False)
+        ui("ui-main.json", "CaptureTests")
+        text, _, _ = self.render()
+        self.assertIn("| 3 | 화면 흐름(예시 시험 A, iPhone 17) | 실패 |", text)
+        ui("ui-main2.json", "FlowTests")
+        text, _, _ = self.render()
+        self.assertIn("| 3 | 화면 흐름(예시 시험 A, iPhone 17) | 통과 |", text)
+        self.assertIn("| 화면(둘째 iPhone 17) | FlowTests.testA | iphone17 | Passed | 1.0 |", text)
+        self.assertIn("| 화면 | CaptureTests.testA | iphone17 | Passed | 1.0 |", text)
+
+    def test_verify_mode_line(self):
+        # 돌리는 방식이 적혀 있을 때만 머리에 쓰고, 동시일 때만 겹침 안내를 붙인다.
+        text, _, _ = self.render()
+        self.assertNotIn("화면 테스트 돌리는 방식", text)
+        meta_path = os.path.join(self.dir, "meta.json")
+        for mode, note in (("차례(시뮬레이터 하나씩)", False), ("동시(갈래 넷)", True)):
+            meta = json.load(open(meta_path, encoding="utf-8"))
+            meta["verifyMode"] = mode
+            with open(meta_path, "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False)
+            text, _, _ = self.render()
+            self.assertIn(f"- 화면 테스트 돌리는 방식: {mode}.", text)
+            self.assertEqual("22번 누름 측정은 다른 실행과 겹치지 않아요." in text, note)
+
     def test_line_breaks_in_data_are_guarded(self):
         # json.dumps(ensure_ascii=False) 는 U+2028 을 그대로 두고 render 는 splitlines 로 줄을 나눈다. 막기는 나눈 줄을 봐야 한다.
         with open(os.path.join(self.dir, "runs", "main", "metrics.jsonl"), "a", encoding="utf-8") as f:

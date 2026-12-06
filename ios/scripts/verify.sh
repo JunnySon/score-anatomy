@@ -24,12 +24,52 @@ REPORT=(python3 "$IOS_DIR/scripts/verify_report.py")
 TEST_LDFLAGS='OTHER_LDFLAGS=$(inherited) -Wl,-S'
 TEST_TIME=(-test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900)
 CREATED_LIST=""
-SERVER_PID=""
+SERVER_PIDS=""
+LANE_PIDS=""
+CREATE_PIDS=""
 TESTDATA_COPY=""
+# SA_VERIFY_PARALLEL=0 이면 화면 테스트 묶음을 예전처럼 시뮬레이터 하나씩 차례로 돌린다. 그 밖(기본)에는 박자에 민감하지 않은
+# 묶음을 두 갈래로 동시에 돌리고, 박자와 빠른 누름 테스트, 누름 측정(22번), Release 화면 테스트는 그 뒤 혼자 돈다(docs/ios_결정기록.md 11장).
+PARALLEL=1
+[ "${SA_VERIFY_PARALLEL:-1}" = 0 ] && PARALLEL=0
 
 log() { printf '[verify %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 
+KILLED_PIDS=""
+kill_tree() {
+  # 프로세스와 그 아래 프로세스 모두에 TERM. 위부터 멈춰서 갈래가 다음 xcodebuild 를 새로 켜지 못하게 한다.
+  # bash 3.2 라서 프로세스 묶음 대신 pgrep -P 로 따라간다. 멈추기 전과 뒤에 아래 목록을 받아, 그 사이에 새로 켠 것도 잡는다.
+  # 멈춘 프로세스는 KILLED_PIDS 에 모아 cleanup 이 끝나기를 기다린다.
+  local child children
+  children=$(pgrep -P "$1" 2>/dev/null)
+  kill -TERM "$1" >/dev/null 2>&1 || true
+  KILLED_PIDS="$KILLED_PIDS $1"
+  children="$children $(pgrep -P "$1" 2>/dev/null)"
+  for child in $(printf '%s\n' $children | sort -u); do kill_tree "$child"; done
+}
+
 cleanup() {
+  # 동시에 돌던 갈래가 남아 있으면 먼저 멈추고 끝나기를 기다린다(시뮬레이터와 시험 서버를 그 밑에서 치우지 않게).
+  local pid
+  for pid in $LANE_PIDS; do
+    if kill -0 "$pid" >/dev/null 2>&1; then
+      kill_tree "$pid"
+      log "동시 실행 갈래를 멈췄다: $pid"
+    fi
+  done
+  for pid in $LANE_PIDS; do wait "$pid" 2>/dev/null || true; done
+  # 갈래 아래의 xcodebuild 는 이 셸의 자식이 아니라 wait 로 기다릴 수 없다. 60초까지 끝나기를 보고, 남으면 KILL 한다.
+  local alive
+  for _ in $(seq 1 120); do
+    alive=""
+    for pid in $KILLED_PIDS; do kill -0 "$pid" >/dev/null 2>&1 && alive="$alive $pid"; done
+    [ -n "$alive" ] || break
+    sleep 0.5
+  done
+  for pid in $alive; do kill -KILL "$pid" >/dev/null 2>&1 || true; done
+  # 동시에 만들던 시뮬레이터는 멈추지 않고 끝나기를 기다린다(만들기 중간에 멈추면 목록에 없는 기기가 남을 수 있다).
+  # 끝나야 UDID 가 아래 목록에 들어가 지워진다.
+  for pid in $CREATE_PIDS; do wait "$pid" 2>/dev/null || true; done
   # 이번 실행이 create에서 받은 UDID만 정리한다.
   if [ -n "$CREATED_LIST" ] && [ -f "$CREATED_LIST" ]; then
     while IFS= read -r udid; do
@@ -41,11 +81,11 @@ cleanup() {
       fi
     done < "$CREATED_LIST"
   fi
-  if [ -n "$SERVER_PID" ]; then
-    kill "$SERVER_PID" >/dev/null 2>&1 || true
-    wait "$SERVER_PID" 2>/dev/null || true
+  for pid in $SERVER_PIDS; do
+    kill "$pid" >/dev/null 2>&1 || true
+    wait "$pid" 2>/dev/null || true
     log "시험 서버를 껐다"
-  fi
+  done
   [ -n "$TESTDATA_COPY" ] && rm -rf "$TESTDATA_COPY"
 }
 # 앱 버전(project.yml)과 웹 묶음 버전(manifest.json)이 같은지 먼저 본다. 다르면 아무것도 돌리지 않고 멈춘다
@@ -61,16 +101,20 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 meta() {
-  # meta.json 에 키와 값 하나를 더한다.
+  # meta.json 에 키와 값 하나를 더한다. 동시에 도는 갈래끼리 읽고 쓰기가 섞이지 않게 잠금 파일을 잡고 한다.
   python3 - "$OUT/meta.json" "$1" "$2" <<'PY'
-import json, sys
+import fcntl, json, os, sys
 path, key, value = sys.argv[1], sys.argv[2], sys.argv[3]
-try:
-    data = json.load(open(path, encoding="utf-8"))
-except Exception:
-    data = {}
-data[key] = value
-json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+with open(path + ".lock", "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        data = {}
+    data[key] = value
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.replace(path + ".tmp", path)
 PY
 }
 
@@ -179,19 +223,31 @@ meta dirty "$(dirty_state)"
 # 단위 테스트를 돌리는 앱은 데스크톱 폴더를 읽지 못해서, 테스트 전용 발행물과 배포용 앱 검사 스크립트를 데스크톱 밖 임시 폴더에 복사해 넘긴다.
 TESTDATA_COPY=$(mktemp -d "${TMPDIR:-/tmp}/sa-verify-testdata.XXXXXX")
 cp -R "$REPO/exam-data/testdata" "$TESTDATA_COPY/testdata" && cp "$IOS_DIR/scripts/exam_key.py" "$TESTDATA_COPY/exam_key.py"
-python3 "$IOS_DIR/scripts/exam_server.py" --testdata "$REPO/exam-data/testdata" --port-file "$OUT/exam-server-port" --log "$OUT/exam-server.log" > "$OUT/exam-server.out" 2>&1 &
-SERVER_PID=$!
-for _ in $(seq 1 50); do [ -s "$OUT/exam-server-port" ] && break; sleep 0.2; done
-SERVER_URL=""
-[ -s "$OUT/exam-server-port" ] && SERVER_URL="http://127.0.0.1:$(cat "$OUT/exam-server-port")"
-if [ -n "$SERVER_URL" ] && curl -s --max-time 3 "$SERVER_URL/control/ping" | grep -q ok; then
+start_exam_server() {
+  # 시험 서버를 하나 켜고 STARTED_URL 에 주소를 둔다(켜지 못하면 빈 글자). 이름이 있으면 파일 이름에 붙인다.
+  # 서버는 요청 기록 하나를 모두가 함께 쓰고, 받기 화면 테스트가 그 기록 전체를 본다. 그래서 동시에 도는 갈래마다 따로 켠다.
+  local tag=${1:+-$1}
+  python3 "$IOS_DIR/scripts/exam_server.py" --testdata "$REPO/exam-data/testdata" --port-file "$OUT/exam-server$tag-port" --log "$OUT/exam-server$tag.log" > "$OUT/exam-server$tag.out" 2>&1 &
+  SERVER_PIDS="$SERVER_PIDS $!"
+  for _ in $(seq 1 50); do [ -s "$OUT/exam-server$tag-port" ] && break; sleep 0.2; done
+  STARTED_URL=""
+  [ -s "$OUT/exam-server$tag-port" ] && STARTED_URL="http://127.0.0.1:$(cat "$OUT/exam-server$tag-port")"
+  if [ -n "$STARTED_URL" ] && ! curl -s --max-time 3 "$STARTED_URL/control/ping" | grep -q ok; then STARTED_URL=""; fi
+}
+use_exam_server() {
+  # 화면 테스트와 단위 테스트에 넘길 시험 서버 주소와 복사한 발행물.
+  EXAM_ENV=(TEST_RUNNER_SA_EXAM_SERVER="$1" TEST_RUNNER_SA_TESTDATA="$TESTDATA_COPY/testdata" TEST_RUNNER_SA_EXAM_KEY_SCRIPT="$TESTDATA_COPY/exam_key.py")
+}
+start_exam_server ""
+SERVER_URL=$STARTED_URL
+if [ -n "$SERVER_URL" ]; then
   meta examServer "켜짐(127.0.0.1)"
   log "시험 서버: $SERVER_URL"
 else
   meta examServer "켜지 못함"
   log "시험 서버를 켜지 못했다(받기 테스트가 건너뛰어 실패로 남는다)"
 fi
-EXAM_ENV=(TEST_RUNNER_SA_EXAM_SERVER="$SERVER_URL" TEST_RUNNER_SA_TESTDATA="$TESTDATA_COPY/testdata" TEST_RUNNER_SA_EXAM_KEY_SCRIPT="$TESTDATA_COPY/exam_key.py")
+use_exam_server "$SERVER_URL"
 
 # 프로젝트 파일이 project.yml 과 같은지(XcodeGen 이 있을 때만). 지금 프로젝트 파일을 먼저 떠 두고, 다시 만든 것과 견준 뒤
 # 다르면 떠 둔 것으로 되돌린다. 검증은 늘 원래 프로젝트 파일로 한다.
@@ -233,13 +289,28 @@ print("version {}, 커밋 {}, dirty {}, bridge {}, bridgeMax {}, app-test {}, ap
 LATEST=$(runtime_for 26.4)
 LATEST_ID=${LATEST%% *}
 log "주 런타임: $LATEST"
-MAIN=$(create_sim "$PREFIX-iPhone17" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$LATEST_ID")
-SE=$(create_sim "$PREFIX-iPhoneSE3" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$LATEST_ID")
-IPAD=$(create_sim "$PREFIX-iPad" com.apple.CoreSimulator.SimDeviceType.iPad-A16 "$LATEST_ID")
 # 최소 버전(작업 지시서 4의 3-1): iOS 18.0. 이 맥에 있는 iOS 18 런타임(18.4)으로 돌려 판정에 넣는다(18.0~18.3 은 런타임이 없다).
 IOS18=$(runtime_for 18.4)
-I18=""
-if [ -n "$IOS18" ]; then I18=$(create_sim "$PREFIX-iOS18" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "${IOS18%% *}"); fi
+if [ "$PARALLEL" = 1 ]; then
+  # 만들고 켜기를 기기마다 따로 돌리고(하나에 1분 넘게 걸린다) 모두 끝나기를 기다린다. UDID 는 결과 폴더의 sim-이름 파일로 받는다.
+  for spec in "MAIN:iPhone17:iPhone-17:$LATEST_ID" "SE:iPhoneSE3:iPhone-SE-3rd-generation:$LATEST_ID" \
+              "IPAD:iPad:iPad-A16:$LATEST_ID" "I18:iOS18:iPhone-16:${IOS18%% *}"; do
+    var=${spec%%:*}; rest=${spec#*:}; name=${rest%%:*}; rest=${rest#*:}; model=${rest%%:*}; runtime=${rest#*:}
+    [ -n "$runtime" ] || continue
+    (create_sim "$PREFIX-$name" "com.apple.CoreSimulator.SimDeviceType.$model" "$runtime" > "$OUT/sim-$var") &
+    CREATE_PIDS="$CREATE_PIDS $!"
+  done
+  for pid in $CREATE_PIDS; do wait "$pid"; done
+  CREATE_PIDS=""
+  MAIN=$(cat "$OUT/sim-MAIN" 2>/dev/null); SE=$(cat "$OUT/sim-SE" 2>/dev/null)
+  IPAD=$(cat "$OUT/sim-IPAD" 2>/dev/null); I18=$(cat "$OUT/sim-I18" 2>/dev/null)
+else
+  MAIN=$(create_sim "$PREFIX-iPhone17" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$LATEST_ID")
+  SE=$(create_sim "$PREFIX-iPhoneSE3" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$LATEST_ID")
+  IPAD=$(create_sim "$PREFIX-iPad" com.apple.CoreSimulator.SimDeviceType.iPad-A16 "$LATEST_ID")
+  I18=""
+  if [ -n "$IOS18" ]; then I18=$(create_sim "$PREFIX-iOS18" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "${IOS18%% *}"); fi
+fi
 [ -n "$MAIN" ] || { log "주 시뮬레이터를 만들지 못해 멈춘다"; exit 2; }
 if [ -n "$SE" ]; then meta seSimulator ok; else meta seSimulator "만들지 못함"; fi
 if [ -n "$IPAD" ]; then meta ipadSimulator ok; meta ipadName "iPad (A16), ${LATEST#* }"; else meta ipadSimulator "만들지 못함"; fi
@@ -375,14 +446,27 @@ run_unit unit "$MAIN" iphone17
 if [ -n "$I18" ]; then run_unit unit18 "$I18" iphone16; fi
 
 # ---------------------------------------------------------------- 3~7, 12, 13: iPhone 17
-run_ui main "$MAIN" iphone17 \
-  ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RhythmTests \
-  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize \
-  ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize \
-  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests \
-  ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests \
-  ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/WebFixScreenTests \
-  ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests
+MAIN_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RhythmTests
+  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
+  ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize
+  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests
+  ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
+  ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/WebFixScreenTests
+  ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
+# 동시 실행에서는 박자에 민감한 테스트(MAIN_TIMING, IOS18_TIMING)를 빼고 돌린 뒤, 동시 실행이 끝나면 같은 기기에서 혼자 돌린다.
+# 2026-12-07 에 넷으로 동시에 돌렸을 때 빠른 누름(iOS 18)과 글자 크기, 다리 테스트가 기계가 바빠 실패했다(결정기록 11장).
+# 셋 모두 혼자 도는 쪽에 둔다(글자 크기는 켜자마자 한 번 읽고, 다리는 첫 저장을 5초만 기다린다).
+# MAIN_REST 와 MAIN_TIMING 을 합치면 MAIN_ALL, IOS18_REST 와 IOS18_TIMING 을 합치면 IOS18_ALL 이다.
+MAIN_TIMING=(ScoreAnatomyUITests/RhythmTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
+  ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize
+  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests)
+MAIN_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests
+  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
+  ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/WebFixScreenTests
+  ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
+IOS18_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/RemoteFetchTests)
+IOS18_TIMING=(ScoreAnatomyUITests/FastTapTests)
+IOS18_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RemoteFetchTests)
 
 # 13. 어두운 화면 캡처: 이 맥의 시뮬레이터에서는 시스템 밝기 바꾸기(simctl ui appearance)가 앱에 닿지 않아서,
 # 캡처 테스트가 DEBUG 실행 인자(-SAAppearance dark)로 앱의 밝기를 정한다.
@@ -390,39 +474,84 @@ dark_capture() {
   local label=$1 udid=$2 device=$3
   UI_THEME=dark run_ui "$label" "$udid" "$device" ScoreAnatomyUITests/CaptureTests
 }
-dark_capture main-dark "$MAIN" iphone17
 
 # 7. 켜 둔 채 글자 크기를 바꾸면 fontScale 로 알리는지(시뮬레이터의 글자 크기를 이 스크립트가 바꾼다).
-log "7. 켜 둔 채 글자 크기 바꾸기"
-LIVE="$OUT/runs/live"
-mkdir -p "$LIVE"
-TEST_RUNNER_SA_OUT="$LIVE" TEST_RUNNER_SA_DEVICE=iphone17 TEST_RUNNER_SA_LIVE_FONT=1 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
-  -destination "platform=iOS Simulator,id=$MAIN" -parallel-testing-enabled NO -derivedDataPath "$BUILD" -resultBundlePath "$OUT/live.xcresult" \
-  -only-testing:ScoreAnatomyUITests/FontScaleUITests/testLiveChangeIsSentToWeb "${TEST_TIME[@]}" test-without-building > "$OUT/live.log" 2>&1 &
-LIVE_PID=$!
-for _ in $(seq 1 360); do [ -f "$LIVE/live-font-ready" ] && break; sleep 0.5; done
-if [ -f "$LIVE/live-font-ready" ]; then
-  xcrun simctl ui "$MAIN" content_size accessibility-medium
-  sleep 0.5
-  touch "$LIVE/live-font-changed"
-fi
-wait $LIVE_PID
-xcrun simctl ui "$MAIN" content_size large >/dev/null 2>&1 || true
-"${REPORT[@]}" xcresult "$OUT/live.xcresult" "$OUT/ui-live.json" iphone17
+live_font() {
+  log "7. 켜 둔 채 글자 크기 바꾸기"
+  local LIVE="$OUT/runs/live" LIVE_PID
+  mkdir -p "$LIVE"
+  TEST_RUNNER_SA_OUT="$LIVE" TEST_RUNNER_SA_DEVICE=iphone17 TEST_RUNNER_SA_LIVE_FONT=1 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+    -destination "platform=iOS Simulator,id=$MAIN" -parallel-testing-enabled NO -derivedDataPath "$BUILD" -resultBundlePath "$OUT/live.xcresult" \
+    -only-testing:ScoreAnatomyUITests/FontScaleUITests/testLiveChangeIsSentToWeb "${TEST_TIME[@]}" test-without-building > "$OUT/live.log" 2>&1 &
+  LIVE_PID=$!
+  for _ in $(seq 1 360); do [ -f "$LIVE/live-font-ready" ] && break; sleep 0.5; done
+  if [ -f "$LIVE/live-font-ready" ]; then
+    xcrun simctl ui "$MAIN" content_size accessibility-medium
+    sleep 0.5
+    touch "$LIVE/live-font-changed"
+  fi
+  wait $LIVE_PID
+  xcrun simctl ui "$MAIN" content_size large >/dev/null 2>&1 || true
+  "${REPORT[@]}" xcresult "$OUT/live.xcresult" "$OUT/ui-live.json" iphone17
+}
 
-# ---------------------------------------------------------------- 8. iPhone SE 3세대
-if [ -n "$SE" ]; then
-  run_ui se "$SE" iphonese ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/SmallScreenTests ScoreAnatomyUITests/CaptureTests \
-    ScoreAnatomyUITests/WebFixScreenTests/testKeypadPanelReachesScreenBottom
-  dark_capture se-dark "$SE" iphonese
+# 주 기기(iPhone 17): 주 묶음(받은 목록), 어두운 화면 캡처, 켜 둔 채 글자 크기 바꾸기.
+lane_main() {
+  run_ui main "$MAIN" iphone17 "$@"
+  dark_capture main-dark "$MAIN" iphone17
+  live_font
+}
+# 8. iPhone SE 3세대, 9. iPad
+lane_small() {
+  if [ -n "$SE" ]; then
+    run_ui se "$SE" iphonese ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/SmallScreenTests ScoreAnatomyUITests/CaptureTests \
+      ScoreAnatomyUITests/WebFixScreenTests/testKeypadPanelReachesScreenBottom
+    dark_capture se-dark "$SE" iphonese
+    # 동시 실행에서는 다 쓴 기기를 바로 끈다(다른 갈래의 짐을 덜려고). 차례 실행은 예전처럼 끝까지 켜 둔다.
+    [ "$PARALLEL" = 1 ] && { xcrun simctl shutdown "$SE" >/dev/null 2>&1 || true; }
+  fi
+  if [ -n "$IPAD" ]; then
+    run_ui ipad "$IPAD" ipad ScoreAnatomyUITests/StartScreenTests
+    [ "$PARALLEL" = 1 ] && { xcrun simctl shutdown "$IPAD" >/dev/null 2>&1 || true; }
+  fi
+}
+# 10. 최소 버전(iOS 18): 받은 목록
+lane_ios18() {
+  if [ -n "$I18" ]; then
+    run_ui ios18 "$I18" ios18 "$@"
+  fi
+}
+
+if [ "$PARALLEL" = 1 ]; then
+  # 갈래 둘을 동시에 돌린다. 주 갈래는 처음 켠 시험 서버를, 둘째 갈래는 따로 켠 서버를 쓴다(받기 테스트가 서버 전체 요청 기록을 본다).
+  # 갈래마다 TEST_RUNNER_SA_OUT 과 결과 묶음 이름이 달라서 결과 파일이 겹치지 않는다.
+  start_exam_server second
+  URL_second=$STARTED_URL
+  if [ -n "$URL_second" ]; then
+    meta examServerSecond "켜짐(127.0.0.1)"
+  else
+    meta examServerSecond "켜지 못함"
+    log "시험 서버(second)를 켜지 못했다(그 갈래의 받기 테스트가 실패로 남는다)"
+  fi
+  meta verifyMode "동시(갈래 둘: iPhone 17 의 main, main-dark, live / iPhone SE 3세대 se, se-dark, iPad ipad, iOS 18 ios18 차례로. 그 뒤 박자, 빠른 누름, 글자 크기, 다리의 main-timing 과 빠른 누름의 ios18-timing, 누름 측정, Release 를 하나씩)"
+  log "동시 실행 시작(둘째 갈래 시험 서버: ${URL_second:-없음})"
+  (lane_main "${MAIN_REST[@]}") &
+  LANE_PIDS="$LANE_PIDS $!"
+  (use_exam_server "$URL_second"; lane_small; lane_ios18 "${IOS18_REST[@]}") &
+  LANE_PIDS="$LANE_PIDS $!"
+  for pid in $LANE_PIDS; do wait "$pid"; done
+  LANE_PIDS=""
+  log "동시 실행 끝. 박자, 빠른 누름, 글자 크기, 다리 테스트를 하나씩 돌린다"
+  run_ui main-timing "$MAIN" iphone17 "${MAIN_TIMING[@]}"
+  if [ -n "$I18" ]; then run_ui ios18-timing "$I18" ios18 "${IOS18_TIMING[@]}"; fi
+else
+  meta verifyMode "차례(시뮬레이터 하나씩)"
+  lane_main "${MAIN_ALL[@]}"
+  lane_small
+  lane_ios18 "${IOS18_ALL[@]}"
 fi
 
-# ---------------------------------------------------------------- 9. iPad
-if [ -n "$IPAD" ]; then
-  run_ui ipad "$IPAD" ipad ScoreAnatomyUITests/StartScreenTests
-fi
-
-# ---------------------------------------------------------------- 10. 최소 버전(iOS 18), 22. 3-2 되풀이 재기
+# ---------------------------------------------------------------- 22. 3-2 되풀이 재기(누름 측정은 동시 실행이 끝난 뒤 혼자 돈다)
 gesture_stop=0
 run_held() {
   local label=$1
@@ -434,7 +563,6 @@ run_held() {
   fi
 }
 if [ -n "$I18" ]; then
-  run_ui ios18 "$I18" ios18 ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/RemoteFetchTests
   # 22. 누르는 동안 온 dblclick과 최고 배율을 iOS 18.4에서 되풀이해 잰다.
   run_held held18 "$I18" iphone16
 fi
@@ -520,7 +648,7 @@ done
 # 22. 3-2 되풀이 재기의 이벤트 기록(사라진 경우, 채운 경우, 세 번 누름)을 docs 아래 글자 파일로.
 # 이번 실행의 폴더(결과 폴더와 같은 이름)에만 쓴다. 앞선 실행의 폴더와 개발 중에 남긴 기록(docs/ios_누름기록/개발용-*)은 그대로 둔다.
 mkdir -p "$REPO/$HELD_REL"
-for run in held18 held26 main ios18; do
+for run in held18 held26 main main-timing ios18 ios18-timing; do
   cp "$OUT/runs/$run/held"/*.txt "$REPO/$HELD_REL/" 2>/dev/null || true
   if [ -f "$OUT/runs/$run/input-over.json" ]; then
     cp "$OUT/runs/$run/input-over.json" "$REPO/$HELD_REL/$run-input-over.json" || exit 2

@@ -532,6 +532,67 @@ class RenderTest(unittest.TestCase):
         text, _, _ = self.render()
         self.assertIn("이름이 날짜나 시각만 달라 화소를 빼고 견준 요소 2개(s7: 기록 열기, (날짜), 78점; s7: 기록 지우기, (날짜), 78점).", text)
 
+    def test_timing_runs_count_with_their_device(self):
+        # 동시 실행에서 따로 돈 박자와 빠른 누름 묶음(main-timing, ios18-timing)도 같은 기기의 판정에 들어가고, 표에 따로 적힌다.
+        def ui(name, suite, device):
+            summary = {"ok": True, "device": device, "tests": [{"suite": suite, "name": "testA", "result": "Passed", "duration": 1.0}]}
+            with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
+                json.dump(summary, f, ensure_ascii=False)
+        ui("ui-main.json", "CaptureTests", "iphone17")
+        text, _, _ = self.render()
+        self.assertIn("| 3 | 화면 흐름(예시 시험 A, iPhone 17) | 실패 |", text)
+        ui("ui-main-timing.json", "FlowTests", "iphone17")
+        ui("ui-ios18-timing.json", "FastTapTests", "ios18")
+        meta_path = os.path.join(self.dir, "meta.json")
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+        meta["ios18Runtime"] = "18.4"
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False)
+        text, _, _ = self.render()
+        self.assertIn("| 3 | 화면 흐름(예시 시험 A, iPhone 17) | 통과 |", text)
+        self.assertIn("| 화면(박자, 혼자) | FlowTests.testA | iphone17 | Passed | 1.0 |", text)
+        self.assertIn("| 화면 | CaptureTests.testA | iphone17 | Passed | 1.0 |", text)
+        self.assertIn("| 화면(iOS 18, 박자, 혼자) | FastTapTests.testA | ios18 | Passed | 1.0 |", text)
+        self.assertIn("빠른 누름 1개 중 통과 1", text)
+        # 따로 돈 묶음의 실패는 같은 기기의 판정을 실패로 만든다.
+        summary = {"ok": True, "device": "iphone17", "tests": [{"suite": "FlowTests", "name": "testA", "result": "Failed", "duration": 1.0}]}
+        with open(os.path.join(self.dir, "ui-main-timing.json"), "w", encoding="utf-8") as f:
+            json.dump(summary, f, ensure_ascii=False)
+        text, _, _ = self.render()
+        self.assertIn("| 3 | 화면 흐름(예시 시험 A, iPhone 17) | 실패 |", text)
+
+    def test_second_server_failure_is_written(self):
+        meta_path = os.path.join(self.dir, "meta.json")
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+        meta["examServerSecond"] = "켜짐(127.0.0.1)"
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False)
+        text, _, _ = self.render()
+        self.assertNotIn("둘째 갈래(SE, iPad, iOS 18)의 시험 서버", text)
+        meta["examServerSecond"] = "켜지 못함"
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False)
+        text, _, _ = self.render()
+        self.assertIn("- 둘째 갈래(SE, iPad, iOS 18)의 시험 서버: 켜지 못함.", text)
+
+    def test_verify_mode_line(self):
+        # 돌리는 방식이 적혀 있을 때만 머리에 쓰고, 동시일 때만 겹침 안내를 붙인다.
+        text, _, _ = self.render()
+        self.assertNotIn("화면 테스트 돌리는 방식", text)
+        meta_path = os.path.join(self.dir, "meta.json")
+        for mode, note in (("차례(시뮬레이터 하나씩)", False), ("동시(갈래 둘)", True)):
+            with open(meta_path, encoding="utf-8") as f:
+                meta = json.load(f)
+            meta["verifyMode"] = mode
+            with open(meta_path, "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False)
+            text, _, _ = self.render()
+            self.assertIn(f"- 화면 테스트 돌리는 방식: {mode}.", text)
+            self.assertEqual("22번 누름 측정은 다른 실행과 겹치지 않아요." in text, note)
+            self.assertEqual("박자, 빠른 누름, 글자 크기, 다리 테스트와" in text, note)
+
     def test_line_breaks_in_data_are_guarded(self):
         # json.dumps(ensure_ascii=False) 는 U+2028 을 그대로 두고 render 는 splitlines 로 줄을 나눈다. 막기는 나눈 줄을 봐야 한다.
         with open(os.path.join(self.dir, "runs", "main", "metrics.jsonl"), "a", encoding="utf-8") as f:

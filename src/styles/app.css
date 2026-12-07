@@ -1897,6 +1897,8 @@ button.hitem__open:active {
   flex-direction: column;
   justify-content: space-evenly;
   gap: var(--s3);
+  /* 위아래 여백만큼 사이를 좁혀 390x844 에서 카드 안 빈칸이 64px 를 넘지 않게 한다. */
+  padding-block: var(--s2);
   text-align: center;
 }
 .start-hero__recent .inline {

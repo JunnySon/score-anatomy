@@ -80,7 +80,7 @@ export function Settings({ from }: { from: SettingsFrom }) {
       </button>
 
       <section className="mt8" aria-labelledby={privacyId} data-testid="settings-privacy">
-        <h2 className="title" id={privacyId}>
+        <h2 className="group" id={privacyId}>
           {S.settings.privacyTitle}
         </h2>
         {/* 목록 표시(점이나 번호)가 없는 목록을 WebKit 은 목록으로 알리지 않아서 role="list" 를 적는다(시작 화면의 네 걸음과 같다). */}
@@ -94,7 +94,7 @@ export function Settings({ from }: { from: SettingsFrom }) {
       {/* 측정이 진행 중이면 기록 화면처럼 모두 지우기를 두지 않는다(앞 참가자의 기록까지 지우지 않게). */}
       {state === 'measuring' ? null : (
         <section className="mt8" aria-labelledby={recordsId} data-testid="settings-records">
-          <h2 className="title" id={recordsId}>
+          <h2 className="group" id={recordsId}>
             {S.settings.recordsTitle}
           </h2>
           {/* __SA_TOOLS__ 를 함께 적어 두면 앱 배포용 묶음에서는 이 글자가 빌드할 때 빠진다(기록 화면과 같다). */}
@@ -127,7 +127,7 @@ export function Settings({ from }: { from: SettingsFrom }) {
       )}
 
       <section className="mt8" aria-labelledby={versionId} data-testid="settings-version-section">
-        <h2 className="title" id={versionId}>
+        <h2 className="group" id={versionId}>
           {S.settings.versionTitle}
         </h2>
         <p className="mt2" data-testid="settings-version">

@@ -107,55 +107,57 @@ export function Marks({ h }: { h: SessionHandle }) {
         </p>
       ) : null}
 
-      <div className="grid5 mt4" role="group" aria-label={S.marks.gridLabel}>
-        {mcItems.map((it) => {
-          const v = session.answers[it.no];
-          const mark = session.marks[it.no];
-          const text = answerText(v, S.common.skip);
-          if (v === 'skip' || v === undefined) {
-            // 안 푼 문항에는 표시를 붙이지 않는다.
+      <div className="card mt4">
+        <div className="grid5" role="group" aria-label={S.marks.gridLabel}>
+          {mcItems.map((it) => {
+            const v = session.answers[it.no];
+            const mark = session.marks[it.no];
+            const text = answerText(v, S.common.skip);
+            if (v === 'skip' || v === undefined) {
+              // 안 푼 문항에는 표시를 붙이지 않는다.
+              return (
+                <div key={it.no} className="mark-cell mark-cell--off" data-mark-cell={it.no} aria-label={S.marks.cellSkipped(it.no)} role="img">
+                  <span className="cell__no">{it.no}</span>
+                  <span className="cell__val cell__val--small">{text}</span>
+                  <span className="mark-cell__tag" />
+                </div>
+              );
+            }
+            const label = mark === 'guess' ? S.marks.guess : mark === 'doubt' ? S.marks.doubt : '';
             return (
-              <div key={it.no} className="mark-cell mark-cell--off" data-mark-cell={it.no} aria-label={S.marks.cellSkipped(it.no)} role="img">
+              <button
+                key={it.no}
+                type="button"
+                className={`mark-cell${mark === 'guess' ? ' mark-cell--guess' : mark === 'doubt' ? ' mark-cell--doubt' : ''}`}
+                data-mark-cell={it.no}
+                data-mark={mark ?? 'none'}
+                aria-label={S.marks.cell(it.no, text, label || S.marks.none)}
+                onClick={() => h.update((s) => cycleMark(s, it.no))}
+              >
                 <span className="cell__no">{it.no}</span>
-                <span className="cell__val cell__val--small">{text}</span>
-                <span className="mark-cell__tag" />
-              </div>
+                <span className="cell__val">{text}</span>
+                <span className="mark-cell__tag">{label}</span>
+              </button>
             );
-          }
-          const label = mark === 'guess' ? S.marks.guess : mark === 'doubt' ? S.marks.doubt : '';
-          return (
-            <button
-              key={it.no}
-              type="button"
-              className={`mark-cell${mark === 'guess' ? ' mark-cell--guess' : mark === 'doubt' ? ' mark-cell--doubt' : ''}`}
-              data-mark-cell={it.no}
-              data-mark={mark ?? 'none'}
-              aria-label={S.marks.cell(it.no, text, label || S.marks.none)}
-              onClick={() => h.update((s) => cycleMark(s, it.no))}
-            >
-              <span className="cell__no">{it.no}</span>
-              <span className="cell__val">{text}</span>
-              <span className="mark-cell__tag">{label}</span>
-            </button>
-          );
-        })}
+          })}
+        </div>
+        {/* 범례를 칸과 같은 모양으로 둔다(작업 지시서 8 고침 3의 1-3). 아래 범례 문장이 같은 뜻을 전하므로 화면 낭독기에서는 뺀다. */}
+        <div className="mark-legend mt3" aria-hidden="true" data-testid="mark-legend">
+          <span className="mark-legend__item">
+            <span className="mark-chip mark-chip--doubt" />
+            <span className="sub">{S.marks.doubt}</span>
+          </span>
+          <span className="mark-legend__item">
+            <span className="mark-chip mark-chip--guess" />
+            <span className="sub">{S.marks.guess}</span>
+          </span>
+        </div>
+        <p className="sub mt2">{S.marks.legend}</p>
       </div>
-      {/* 범례를 칸과 같은 모양으로 둔다(작업 지시서 8 고침 3의 1-3). 아래 범례 문장이 같은 뜻을 전하므로 화면 낭독기에서는 뺀다. */}
-      <div className="mark-legend mt3" aria-hidden="true" data-testid="mark-legend">
-        <span className="mark-legend__item">
-          <span className="mark-chip mark-chip--doubt" />
-          <span className="sub">{S.marks.doubt}</span>
-        </span>
-        <span className="mark-legend__item">
-          <span className="mark-chip mark-chip--guess" />
-          <span className="sub">{S.marks.guess}</span>
-        </span>
-      </div>
-      <p className="sub mt2">{S.marks.legend}</p>
 
       {shortItems.length > 0 ? (
-        <section className="mt6" aria-labelledby="short-marks-title">
-          <h3 className="title" id="short-marks-title">
+        <section className="card mt8" aria-labelledby="short-marks-title">
+          <h3 className="group" id="short-marks-title">
             {S.marks.shortTitle}
           </h3>
           <p className="sub">{S.marks.shortHint}</p>
@@ -187,8 +189,8 @@ export function Marks({ h }: { h: SessionHandle }) {
         </section>
       ) : null}
 
-      <section className="mt6" aria-labelledby="time-q">
-        <h3 className="title" id="time-q">
+      <section className="card mt4" aria-labelledby="time-q">
+        <h3 className="group" id="time-q">
           {S.marks.timeQ}
         </h3>
         <div className="chips mt2" role="radiogroup" aria-labelledby="time-q">

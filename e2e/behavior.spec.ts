@@ -472,9 +472,9 @@ test('기기 설정을 따른다: 어두운 화면, 움직임 줄이기, 확대 
   await openApp(page, '/');
   const bgOf = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.emulateMedia({ colorScheme: 'light' });
-  expect(await bgOf()).toBe('rgb(255, 255, 255)');
+  expect(await bgOf()).toBe('rgb(242, 244, 247)');
   await page.emulateMedia({ colorScheme: 'dark' });
-  expect(await bgOf()).toBe('rgb(17, 19, 21)');
+  expect(await bgOf()).toBe('rgb(15, 17, 20)');
   // 앱 안에 화면 색을 바꾸는 버튼은 없다.
   await expect(page.getByRole('button', { name: /다크|어두운|라이트|밝은|테마/ })).toHaveCount(0);
 

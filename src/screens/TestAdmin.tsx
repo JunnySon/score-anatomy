@@ -264,7 +264,7 @@ export function TestAdmin() {
       ) : null}
 
       <section className="mt6" aria-labelledby="new-title">
-        <h2 className="title" id="new-title">
+        <h2 className="group" id="new-title">
           {S_TEST.newTitle}
         </h2>
         <div className="field mt3">
@@ -317,7 +317,7 @@ export function TestAdmin() {
       </section>
 
       <section className="mt8" aria-labelledby="runs-title">
-        <h2 className="title" id="runs-title">
+        <h2 className="group" id="runs-title">
           {S_TEST.runsTitle}
         </h2>
         {rows.length === 0 ? (
@@ -334,7 +334,7 @@ export function TestAdmin() {
       </section>
 
       <section className="mt8" aria-labelledby="export-title">
-        <h2 className="title" id="export-title">
+        <h2 className="group" id="export-title">
           {S_TEST.exportTitle}
         </h2>
         <p className="sub mt2">{platform.canSaveFile ? S_TEST.noNetwork : S_TEST.noNetworkApp}</p>

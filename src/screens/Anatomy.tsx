@@ -96,93 +96,94 @@ export function Anatomy({ h, grade }: { h: SessionHandle; grade: Grade }) {
       }
     >
       {notice ? <CorrectionNotice notice={notice} onAck={() => h.update((s) => acknowledgeCorrection(s, exam))} /> : null}
-      <div className="inline">
-        <p className="sub">{exam.title}</p>
-        {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
-        {/* 만점은 받은 점수보다 먼저 읽히게 시험 이름 줄에 둔다(작업 지시서 8 고침 3의 1-3). 받은 점수 글자("78점")는 쪼개지 않는다. */}
-        <span className="sub" data-testid="full-mark">
-          {S.anatomy.fullMark(an.total)}
-        </span>
-      </div>
-      <p className="hero fig mt2" data-testid="actual">
-        {S.common.points(an.actual)}
-      </p>
-      <p className="mt2">{S.common.correctOf(an.itemCount, an.correctCount)}</p>
+      <div className="card">
+        <div className="inline">
+          <p className="sub">{exam.title}</p>
+          {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
+          {/* 만점은 받은 점수보다 먼저 읽히게 시험 이름 줄에 둔다(작업 지시서 8 고침 3의 1-3). 받은 점수 글자("78점")는 쪼개지 않는다. */}
+          <span className="sub" data-testid="full-mark">
+            {S.anatomy.fullMark(an.total)}
+          </span>
+        </div>
+        <p className="hero fig mt2" data-testid="actual">
+          {S.common.points(an.actual)}
+        </p>
+        <p className="mt2">{S.common.correctOf(an.itemCount, an.correctCount)}</p>
 
-      <div className="mt4">
-        <ScoreBar an={an} />
-        {/* 막대의 네 조각을 같은 무늬와 색으로 늘 모두 적는다(0점인 조각도 줄을 남긴다). 점수는 적지 않는다.
-            막대의 설명 라벨이 값이 있는 조각의 이름과 점수를 읽어 주고 아래 표시 행과 문장이 나머지를 전하므로, 화면 낭독기에서는 뺀다. */}
-        <ul className="seg-legend" aria-hidden="true" data-testid="seg-legend">
-          {(
-            [
-              ['solid', S.anatomy.legend.plain],
-              ['hatch', S.anatomy.legend.guess],
-              ['outline', S.anatomy.legend.slip],
-              ['dashed', S.anatomy.legend.rest],
-            ] as const
-          ).map(([kind, name]) => (
-            <li key={kind} className="seg-legend__item">
-              <span className={`swatch swatch--sm seg--${kind}`} />
-              <span className="sub">{name}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+        <div className="mt4">
+          <ScoreBar an={an} />
+          {/* 같은 조각을 두 번 말하지 않는다(웹 0.3.7). 추측 정답과 실수 오답은 아래 표시 행이 같은 무늬와 색으로 이름과 점수를 적으므로,
+              범례에는 표시 행이 없는 두 조각(표시 없이 맞힘, 그 외 오답)만 적는다. 화면 낭독기에서는 뺀다(막대의 설명 라벨이 값이 있는 조각을 읽어 준다). */}
+          <ul className="seg-legend" aria-hidden="true" data-testid="seg-legend">
+            {(
+              [
+                ['solid', S.anatomy.legend.plain],
+                ['dashed', S.anatomy.legend.rest],
+              ] as const
+            ).map(([kind, name]) => (
+              <li key={kind} className="seg-legend__item">
+                <span className={`swatch swatch--sm seg--${kind}`} />
+                <span className="sub">{name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
 
-      <div className="mt2" data-testid="rows">
-        {an.guessCorrectPoints > 0 ? (
-          <div className="arow" data-testid="row-guess">
-            <span className="swatch seg--hatch" aria-hidden="true" />
-            <span>{S.anatomy.rowGuess}</span>
-            <span className="num fig">{S.common.points(an.guessCorrectPoints)}</span>
-            <span className="sub arow__sub">{S.anatomy.rowGuessSub(an.actual)}</span>
-          </div>
-        ) : an.hasGuessMark ? (
-          <p className="arow arow--text" data-testid="row-guess-none">
-            {an.allCorrectGuessCount > 0 ? S.anatomy.rowGuessNoneAllCorrect : S.anatomy.rowGuessNone}
-          </p>
-        ) : (
-          <p className="arow arow--text" data-testid="row-guess-empty">
-            {/* 원인을 표시한 행이 아래에 있으면 "나눠 볼 것이 없어요"라고 하지 않고 찍음 표시가 없다는 사실만 적는다. */}
-            {/* 찍음 표시가 모두 정답 처리 문항에만 있으면 표시가 없다고 하지 않고, 그 문항을 따로 나누지 않았다고 적는다(작업 지시서 3의 4-2). */}
-            {an.allCorrectGuessCount > 0
-              ? S.anatomy.emptyGuessAllCorrect(an.actual)
-              : an.causeMarkedCount > 0
-                ? S.anatomy.emptyGuessOnly(an.actual)
-                : an.hasAnyMark
-                  ? S.anatomy.emptyGuess(an.actual)
-                  : S.anatomy.emptyMarks(an.actual)}
-          </p>
-        )}
+        <div className="mt2" data-testid="rows">
+          {an.guessCorrectPoints > 0 ? (
+            <div className="arow" data-testid="row-guess">
+              <span className="swatch seg--hatch" aria-hidden="true" />
+              <span>{S.anatomy.rowGuess}</span>
+              <span className="num fig">{S.common.points(an.guessCorrectPoints)}</span>
+              <span className="sub arow__sub">{S.anatomy.rowGuessSub(an.actual)}</span>
+            </div>
+          ) : an.hasGuessMark ? (
+            <p className="arow arow--text" data-testid="row-guess-none">
+              {an.allCorrectGuessCount > 0 ? S.anatomy.rowGuessNoneAllCorrect : S.anatomy.rowGuessNone}
+            </p>
+          ) : (
+            <p className="arow arow--text" data-testid="row-guess-empty">
+              {/* 원인을 표시한 행이 아래에 있으면 "나눠 볼 것이 없어요"라고 하지 않고 찍음 표시가 없다는 사실만 적는다. */}
+              {/* 찍음 표시가 모두 정답 처리 문항에만 있으면 표시가 없다고 하지 않고, 그 문항을 따로 나누지 않았다고 적는다(작업 지시서 3의 4-2). */}
+              {an.allCorrectGuessCount > 0
+                ? S.anatomy.emptyGuessAllCorrect(an.actual)
+                : an.causeMarkedCount > 0
+                  ? S.anatomy.emptyGuessOnly(an.actual)
+                  : an.hasAnyMark
+                    ? S.anatomy.emptyGuess(an.actual)
+                    : S.anatomy.emptyMarks(an.actual)}
+            </p>
+          )}
 
-        {an.wrongCount === 0 ? null : an.causeMarkedCount === 0 ? (
-          <div className="arow arow--text" data-testid="row-slip-empty">
-            <p>{S.anatomy.causesUnmarked}</p>
-            <a className="btn btn--text btn--left link" href={causesHref}>
-              {S.anatomy.toCauses}
-            </a>
-          </div>
-        ) : an.slipPoints > 0 ? (
-          <div className="arow" data-testid="row-slip">
-            <span className="swatch seg--outline" aria-hidden="true" />
-            <span>{S.anatomy.rowSlip}</span>
-            <span className="num fig">{S.common.points(an.slipPoints)}</span>
-            <span className="sub arow__sub">{S.anatomy.rowSlipSub(an.actual)}</span>
-          </div>
-        ) : (
-          <p className="arow arow--text" data-testid="row-slip-none">
-            {S.anatomy.rowSlipNone}
-          </p>
-        )}
-        {an.causeMarkedCount > 0 && unmarkedCauses > 0 ? (
-          <div className="arow arow--text" data-testid="row-causes-partly">
-            <p className="sub">{S.anatomy.causesPartly(unmarkedCauses)}</p>
-            <a className="btn btn--text btn--left link" href={causesHref}>
-              {S.anatomy.toCauses}
-            </a>
-          </div>
-        ) : null}
+          {an.wrongCount === 0 ? null : an.causeMarkedCount === 0 ? (
+            <div className="arow arow--text" data-testid="row-slip-empty">
+              <p>{S.anatomy.causesUnmarked}</p>
+              <a className="btn btn--text btn--left link" href={causesHref}>
+                {S.anatomy.toCauses}
+              </a>
+            </div>
+          ) : an.slipPoints > 0 ? (
+            <div className="arow" data-testid="row-slip">
+              <span className="swatch seg--outline" aria-hidden="true" />
+              <span>{S.anatomy.rowSlip}</span>
+              <span className="num fig">{S.common.points(an.slipPoints)}</span>
+              <span className="sub arow__sub">{S.anatomy.rowSlipSub(an.actual)}</span>
+            </div>
+          ) : (
+            <p className="arow arow--text" data-testid="row-slip-none">
+              {S.anatomy.rowSlipNone}
+            </p>
+          )}
+          {an.causeMarkedCount > 0 && unmarkedCauses > 0 ? (
+            <div className="arow arow--text" data-testid="row-causes-partly">
+              <p className="sub">{S.anatomy.causesPartly(unmarkedCauses)}</p>
+              <a className="btn btn--text btn--left link" href={causesHref}>
+                {S.anatomy.toCauses}
+              </a>
+            </div>
+          ) : null}
+        </div>
+
       </div>
 
       {sentences.length > 0 ? (
@@ -266,7 +267,7 @@ export function Anatomy({ h, grade }: { h: SessionHandle; grade: Grade }) {
         )}
       </section>
 
-      <p className="mt4">
+      <p className="mt8">
         {h.isDemo ? (
           <button type="button" className="btn btn--text btn--left" onClick={() => navigate('/exams')}>
             {S.anatomy.pickExam}

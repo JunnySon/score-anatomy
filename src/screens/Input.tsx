@@ -269,61 +269,63 @@ function InputKeypad({ h }: { h: SessionHandle }) {
         </>
       }
     >
-      <div className="input-head">
-        <div className="input-head__row">
-          <span data-testid="section-name">{section ? S.input.section(section.kind, section.from, section.to) : ''}</span>
-          <span className="sub" data-testid="entered-count">
-            {S.input.entered(entered)}
-          </span>
+      <div className="stage card">
+        <div className="input-head">
+          <div className="input-head__row">
+            <span data-testid="section-name">{section ? S.input.section(section.kind, section.from, section.to) : ''}</span>
+            <span className="sub" data-testid="entered-count">
+              {S.input.entered(entered)}
+            </span>
+          </div>
+          <Progress value={entered} max={items.length} label={S.input.progressLabel} />
         </div>
-        <Progress value={entered} max={items.length} label={S.input.progressLabel} />
-      </div>
+        <div className="now">
+          <div className="now__main" aria-live="polite">
+            <span className="cap" data-testid="now-label">
+              {NOW_LABEL[nowLabelOf(state)]}
+            </span>
+            <span className="hero" data-testid="now-no">
+              {S.common.itemNo(item.no)}
+            </span>
+          </div>
+          <span className="now__badge">
+            <Badge>{S.common.points(item.points)}</Badge>
+          </span>
+          {item.kind === 'short' ? <EntryBox text={shown} label={S.input.entryLabel} /> : null}
+        </div>
 
-      <div className="now">
-        <div className="now__main" aria-live="polite">
-          <span className="cap" data-testid="now-label">
-            {NOW_LABEL[nowLabelOf(state)]}
-          </span>
-          <span className="hero" data-testid="now-no">
-            {S.common.itemNo(item.no)}
-          </span>
+        <div className="groups">
+          <div className="cells" role="group" aria-label={S.input.prevGroupLabel} aria-hidden={prevGroup.length === 0 ? 'true' : undefined}>
+            {prevGroup.map((it) => (
+              <Cell
+                key={it.no}
+                item={it}
+                value={session.answers[it.no]}
+                current={false}
+                flash={flashOf(it.no)}
+                onFlashEnd={endFlash}
+                onSelect={() => dispatch({ type: 'cell', index: items.indexOf(it) })}
+              />
+            ))}
+            <GhostCells count={GROUP_SIZE - prevGroup.length} />
+          </div>
+          <div className="cells" role="group" aria-label={S.input.currentGroupLabel}>
+            {currentGroup.map((it) => (
+              <Cell
+                key={it.no}
+                item={it}
+                value={session.answers[it.no]}
+                current={it.no === item.no}
+                flash={flashOf(it.no)}
+                onFlashEnd={endFlash}
+                onSelect={() => dispatch({ type: 'cell', index: items.indexOf(it) })}
+                buttonRef={it.no === item.no ? currentRef : undefined}
+              />
+            ))}
+            <GhostCells count={GROUP_SIZE - currentGroup.length} />
+          </div>
         </div>
-        <span className="now__badge">
-          <Badge>{S.common.points(item.points)}</Badge>
-        </span>
-        {item.kind === 'short' ? <EntryBox text={shown} label={S.input.entryLabel} /> : null}
-      </div>
 
-      <div className="groups">
-        <div className="cells" role="group" aria-label={S.input.prevGroupLabel} aria-hidden={prevGroup.length === 0 ? 'true' : undefined}>
-          {prevGroup.map((it) => (
-            <Cell
-              key={it.no}
-              item={it}
-              value={session.answers[it.no]}
-              current={false}
-              flash={flashOf(it.no)}
-              onFlashEnd={endFlash}
-              onSelect={() => dispatch({ type: 'cell', index: items.indexOf(it) })}
-            />
-          ))}
-          <GhostCells count={GROUP_SIZE - prevGroup.length} />
-        </div>
-        <div className="cells" role="group" aria-label={S.input.currentGroupLabel}>
-          {currentGroup.map((it) => (
-            <Cell
-              key={it.no}
-              item={it}
-              value={session.answers[it.no]}
-              current={it.no === item.no}
-              flash={flashOf(it.no)}
-              onFlashEnd={endFlash}
-              onSelect={() => dispatch({ type: 'cell', index: items.indexOf(it) })}
-              buttonRef={it.no === item.no ? currentRef : undefined}
-            />
-          ))}
-          <GhostCells count={GROUP_SIZE - currentGroup.length} />
-        </div>
       </div>
 
       {/* 안내문이 떠 있는 동안에는 자리를 내준다. 안내문은 키패드 바로 위에 늘 보인다. */}

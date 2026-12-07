@@ -47,6 +47,7 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
   return (
     <Screen
       tabs="current"
+      bodyClass="body--fit"
       // 넘겨받은 새 자료로 "이어서 보기"가 생기거나 없어지면 "예시 결과 보기"의 폭과 자리가 바뀐다. 학생이 누르지 않았어도 잠깐 막아
       // 바뀌기 전 자리를 누른 것이 다른 버튼에 닿지 않게 한다(별도 검토 2차 W7).
       shiftKey={resumeTo ? 'resume' : 'none'}
@@ -88,43 +89,50 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
         </button>
       </div>
       <p className="mt2">{S.start.lead}</p>
-      {/* 쓰는 법의 네 걸음 요약(작업 지시서 8 고침 3의 1-5). 누르는 곳이 아니라 차례를 보여 주는 그림과 이름이다. */}
-      {/* 목록 표시(점이나 번호)가 없는 목록을 WebKit 은 목록으로 알리지 않아서 role="list" 를 적는다. */}
-      <ol className="steps4 mt6" role="list" aria-label={S.guide.stepsLabel} data-testid="start-steps">
-        {S.guide.steps.map((name, i) => {
-          const Glyph = STEP_GLYPHS[i]!;
-          return (
-            <li key={name} className="steps4__item">
-              <span className="steps4__tile">
-                <Glyph />
-              </span>
-              <span className="steps4__label">{name}</span>
-            </li>
-          );
-        })}
-      </ol>
-      {/* 쓰는 법을 여는 버튼. 네 걸음 목록 밖에 둔다(목록 안에는 누르는 것이 없다). */}
-      <div className="steps4__more">
-        <button type="button" className="btn btn--text" data-testid="start-howto" onClick={howTo.open}>
-          {S.guide.open}
-        </button>
+      {/* 주인공 카드 하나: 쓰는 법의 네 걸음과 결과 미리보기. 화면에 남는 높이는 이 카드가 채운다(docs/디자인_기준.md 4장). */}
+      <div className="card start-hero mt4">
+        <div className="start-hero__steps">
+          {/* 쓰는 법의 네 걸음 요약(작업 지시서 8 고침 3의 1-5). 누르는 곳이 아니라 차례를 보여 주는 그림과 이름이다. */}
+          {/* 목록 표시(점이나 번호)가 없는 목록을 WebKit 은 목록으로 알리지 않아서 role="list" 를 적는다. */}
+          <ol className="steps4" role="list" aria-label={S.guide.stepsLabel} data-testid="start-steps">
+            {S.guide.steps.map((name, i) => {
+              const Glyph = STEP_GLYPHS[i]!;
+              return (
+                <li key={name} className="steps4__item">
+                  <span className="steps4__tile">
+                    <Glyph />
+                  </span>
+                  <span className="steps4__label">{name}</span>
+                </li>
+              );
+            })}
+          </ol>
+          {/* 쓰는 법을 여는 버튼. 네 걸음 목록 밖에 둔다(목록 안에는 누르는 것이 없다). */}
+          <div className="steps4__more">
+            <button type="button" className="btn btn--text" data-testid="start-howto" onClick={howTo.open}>
+              {S.guide.open}
+            </button>
+          </div>
+        </div>
+        {preview ? (
+          <section className="start-hero__preview" aria-labelledby="preview-title" data-testid="preview">
+            <div className="inline">
+              <h2 className="group" id="preview-title">
+                {S.start.previewTitle}
+              </h2>
+              <Badge>{S.common.sample}</Badge>
+            </div>
+            <p className="num fig mt2">
+              <span className="hero">{S.common.points(preview.an.actual)}</span>
+            </p>
+            <p className="sub">{S.common.correctOf(preview.an.itemCount, preview.an.correctCount)}</p>
+            <div className="mt3">
+              <ScoreBar an={preview.an} mini />
+            </div>
+            <p className="sub mt3">{preview.stepsLine}</p>
+          </section>
+        ) : null}
       </div>
-      {preview ? (
-        <section className="card mt6" aria-labelledby="preview-title" data-testid="preview">
-          <div className="inline">
-            <h2 className="title" id="preview-title">
-              {S.start.previewTitle}
-            </h2>
-            <Badge>{S.common.sample}</Badge>
-          </div>
-          <p className="num fig mt2">{S.common.points(preview.an.actual)}</p>
-          <p className="sub">{S.common.correctOf(preview.an.itemCount, preview.an.correctCount)}</p>
-          <div className="mt3">
-            <ScoreBar an={preview.an} mini />
-          </div>
-          <p className="sub mt3">{preview.stepsLine}</p>
-        </section>
-      ) : null}
       <p className="cap mt4">{platform.appText?.privacy ?? S.start.privacy}</p>
     </Screen>
   );

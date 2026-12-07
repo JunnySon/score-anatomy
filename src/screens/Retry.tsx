@@ -220,7 +220,7 @@ export function Retry({ h, grade, typeId }: { h: SessionHandle; grade: Grade; ty
           </Message>
         </div>
       ) : null}
-      <div className="now">
+      <div className="now card">
         <div className="now__main" aria-live="polite">
           <span className="cap">{selfMode ? S.retry.selfNowLabel : S.retry.nowLabel}</span>
           <span className="hero" data-testid="retry-no">
@@ -235,7 +235,7 @@ export function Retry({ h, grade, typeId }: { h: SessionHandle; grade: Grade; ty
 
       {selfMode ? (
         <section className="mt4" data-testid="self-check">
-          <h2 className="title" id="self-q">
+          <h2 className="group" id="self-q">
             {S.retry.selfQ}
           </h2>
           <div className="opts mt3" role="radiogroup" aria-labelledby="self-q">

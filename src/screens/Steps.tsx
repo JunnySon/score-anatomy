@@ -36,7 +36,7 @@ function StepCard({ h, grade, step, index }: { h: SessionHandle; grade: Grade; s
   return (
     <li className="card" data-testid={`step-${index + 1}`} data-type={step.typeId} aria-labelledby={titleId}>
       {/* 번호와 이름을 한 조각의 글자로 그린다. 조각으로 나뉘면 아이폰의 화면 낭독기가 "1", ".", "적분"으로 따로 읽는다(작업 지시서 3-1의 3-2). */}
-      <h3 className="title" id={titleId} data-testid="step-title">
+      <h3 className="group" id={titleId} data-testid="step-title">
         {`${index + 1}. ${step.name}`}
       </h3>
       {/* 배점 문장은 유형 이름 아래 줄에 두고 줄바꿈을 허용한다. */}

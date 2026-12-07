@@ -267,7 +267,8 @@ export function Anatomy({ h, grade }: { h: SessionHandle; grade: Grade }) {
         )}
       </section>
 
-      <p className="mt8">
+      {/* 유형 분류 전에는 아래 띠에 안내가 있어 본문이 짧다. 이 링크가 띠에 걸리지 않게 간격을 좁힌다. */}
+      <p className={typesReady ? 'mt8' : 'mt4'}>
         {h.isDemo ? (
           <button type="button" className="btn btn--text btn--left" onClick={() => navigate('/exams')}>
             {S.anatomy.pickExam}

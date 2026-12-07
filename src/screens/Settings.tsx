@@ -84,7 +84,7 @@ export function Settings({ from }: { from: SettingsFrom }) {
           {S.settings.privacyTitle}
         </h2>
         {/* 목록 표시(점이나 번호)가 없는 목록을 WebKit 은 목록으로 알리지 않아서 role="list" 를 적는다(시작 화면의 네 걸음과 같다). */}
-        <ul className="rule-list facts mt3" role="list">
+        <ul className="rule-list facts card mt3" role="list">
           {lines.map((line) => (
             <li key={line}>{line}</li>
           ))}
@@ -97,16 +97,17 @@ export function Settings({ from }: { from: SettingsFrom }) {
           <h2 className="group" id={recordsId}>
             {S.settings.recordsTitle}
           </h2>
+          <div className="card mt3">
           {/* __SA_TOOLS__ 를 함께 적어 두면 앱 배포용 묶음에서는 이 글자가 빌드할 때 빠진다(기록 화면과 같다). */}
           {state === 'test-device' ? (
             __SA_TOOLS__ ? (
-              <p className="mt2" data-testid="settings-test-device">
+              <p data-testid="settings-test-device">
                 {S_TOOLS.testDevice}
               </p>
             ) : null
           ) : (
             <>
-              <p className="sub mt2" data-testid="settings-records-count">
+              <p className="sub" data-testid="settings-records-count">
                 {state === 'ready' ? S.settings.recordsCount(count) : S.settings.recordsEmpty}
               </p>
               {/* 지울 기록이 없어도 버튼을 남겨 둔다(쓸 수 없는 모양). 모두 지운 뒤에 초점이 이 버튼으로 돌아온다. */}
@@ -123,6 +124,7 @@ export function Settings({ from }: { from: SettingsFrom }) {
               </button>
             </>
           )}
+          </div>
         </section>
       )}
 
@@ -130,7 +132,7 @@ export function Settings({ from }: { from: SettingsFrom }) {
         <h2 className="group" id={versionId}>
           {S.settings.versionTitle}
         </h2>
-        <p className="mt2" data-testid="settings-version">
+        <p className="card mt3" data-testid="settings-version">
           {__SA_VERSION__}
         </p>
       </section>

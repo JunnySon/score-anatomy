@@ -1599,6 +1599,130 @@ details[open] > summary::after {
 .rule-list > li:last-child {
   border-bottom: 1px solid var(--line);
 }
+/* 카드 안의 줄 목록은 카드의 가장자리에 선을 겹치지 않는다. */
+.facts.card {
+  padding-block: var(--s2);
+}
+.facts.card > li:first-child {
+  border-top: 0;
+}
+.facts.card > li:last-child {
+  border-bottom: 0;
+}
+
+/* 바탕 위의 고르는 줄은 흰 면에 옅은 그림자를 둔 카드다. 시험 목록은 카드 모서리와 여백을 쓴다. */
+.opts--cards .opt {
+  box-shadow: var(--shadow-card);
+}
+.opts--exams {
+  gap: var(--s3);
+}
+.opts--exams .opt {
+  padding: var(--s4);
+  border-radius: var(--r-card);
+}
+.opts--exams .opt[aria-checked='true'] {
+  padding: calc(var(--s4) - 1px);
+}
+
+/* 입력 확인: 30칸을 한 카드에. 칸 높이는 화면 높이로만 정해서 아래 띠에 안내가 떠도 칸이 움직이지 않는다. */
+.review-card {
+  padding: var(--s3);
+}
+.review-card .cell--tall {
+  min-height: clamp(56px, calc((100vh - 412px) / 6), 80px);
+  min-height: clamp(56px, calc((100dvh - 412px - env(safe-area-inset-top) - var(--safe-bottom)) / 6), 80px);
+}
+
+/* 낮은 화면(360x640)에서는 여섯 줄이 첫 화면에 다 들어오게 카드 여백과 칸 높이를 줄인다. */
+@media (max-height: 700px) {
+  .review-card {
+    margin-top: var(--s2);
+    padding: var(--s2);
+  }
+  .review-card .cell--tall {
+    min-height: var(--touch);
+  }
+}
+
+/* 채점 결과: 받은 점수가 가운데에 놓인 카드 하나 */
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin-top: var(--s2);
+}
+.body--fit > .result {
+  flex: 1 0 auto;
+}
+.result .inline {
+  justify-content: center;
+}
+
+/* 빈 상태: 칸 그림과 한 줄을 카드 가운데에 */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-block: var(--s8);
+}
+
+/* 다시 풀기: 답 넣기와 같은 층. 문항 번호 카드가 남는 높이를 갖는다(카드 안에 누르는 것은 없다). */
+.now.card {
+  margin-top: var(--s2);
+  padding: var(--s4);
+}
+.body--fit > .now--stage {
+  flex: 1 0 auto;
+}
+.now.now--stage {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s3);
+}
+.now.now--stage .now__main {
+  align-items: center;
+}
+.now.now--stage .now__badge {
+  position: static;
+  align-self: center;
+  margin: 0;
+}
+.now.now--stage .entry {
+  align-self: center;
+  margin: 0;
+  min-width: 160px;
+}
+
+/* 화면이 넉넉하면 번호와 답 칸을 키워 답 넣기와 같은 크기로 보이게 한다. */
+@media (min-height: 701px) {
+  .now.now--stage .hero {
+    font-size: clamp(4rem, 12vh, 96px);
+    line-height: 1.1;
+  }
+  .now.now--stage .entry {
+    height: 72px;
+    min-width: 200px;
+  }
+}
+
+/* 기록 목록: 기록 하나가 카드 하나. 점수 아래에 작은 막대 */
+.hlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.hlist .hitem.card {
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+}
+.hitem__open .bar-box {
+  display: block;
+  width: 100%;
+  margin-top: var(--s2);
+}
 .hitem {
   display: flex;
   align-items: center;

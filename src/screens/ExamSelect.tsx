@@ -99,7 +99,7 @@ export function ExamSelect() {
       <h2 className="title" id="exam-q">
         {S.exams.title}
       </h2>
-      <div className="opts mt4" role="radiogroup" aria-labelledby="exam-q">
+      <div className="opts opts--cards opts--exams mt4" role="radiogroup" aria-labelledby="exam-q">
         {exams.map((e) => (
           <Option
             key={e.id}
@@ -122,6 +122,7 @@ export function ExamSelect() {
               {noteChunks(e.note)}
             </span>
             {heldText(e.examDate)}
+            <span className="sub">{S.exams.count(e.items.length)}</span>
           </Option>
         ))}
       </div>
@@ -131,7 +132,7 @@ export function ExamSelect() {
           <h2 className="group mt6" id="graded-q">
             {S.exams.gradedQ}
           </h2>
-          <div className="opts mt2" role="radiogroup" aria-labelledby="graded-q">
+          <div className="opts opts--cards mt2" role="radiogroup" aria-labelledby="graded-q">
             {(Object.keys(S.exams.gradedOptions) as GradedBefore[]).map((k) => (
               <Option
                 key={k}
@@ -151,7 +152,7 @@ export function ExamSelect() {
               <h2 className="group mt6" id="seen-q">
                 {S.exams.seenQ}
               </h2>
-              <div className="opts mt2" role="radiogroup" aria-labelledby="seen-q">
+              <div className="opts opts--cards mt2" role="radiogroup" aria-labelledby="seen-q">
                 {(Object.keys(S.exams.seenOptions) as SeenBefore[]).map((k) => (
                   <Option
                     key={k}

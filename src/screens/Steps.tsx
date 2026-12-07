@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { platform } from '#platform';
+import { GlyphEmpty } from '../components/glyphs';
 import { Badge, Message, Screen, TopBar } from '../components/ui';
 import { examShiftKey } from '../exams/merge';
 import { typesReadyOf } from '../exams/validate';
@@ -128,13 +129,19 @@ export function Steps({ h, grade }: { h: SessionHandle; grade: Grade }) {
         </p>
       ) : null}
       {!typesReady ? (
-        <p className="mt4" data-testid="steps-pending">
-          {typesPendingText(h.exam)}
-        </p>
+        <div className="card empty mt4">
+          <GlyphEmpty />
+          <p className="mt3" data-testid="steps-pending">
+            {typesPendingText(h.exam)}
+          </p>
+        </div>
       ) : steps.length === 0 ? (
-        <p className="mt4" data-testid="steps-empty">
-          {S.steps.empty}
-        </p>
+        <div className="card empty mt4">
+          <GlyphEmpty />
+          <p className="mt3" data-testid="steps-empty">
+            {S.steps.empty}
+          </p>
+        </div>
       ) : (
         <ol className="stack gap4 mt4">
           {steps.map((step, i) => (

@@ -1,3 +1,4 @@
+import { GlyphEmpty } from '../components/glyphs';
 import { Badge, IconCross, Option, Screen, TopBar } from '../components/ui';
 import { examShiftKey } from '../exams/merge';
 import { acceptedAnswers } from '../exams/validate';
@@ -69,7 +70,10 @@ export function Causes({ h, grade }: { h: SessionHandle; grade: Grade }) {
         {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
       </div>
       {wrong.length === 0 ? (
-        <p className="mt4">{S.causes.empty}</p>
+        <div className="card empty mt4">
+          <GlyphEmpty />
+          <p className="mt3">{S.causes.empty}</p>
+        </div>
       ) : (
         <>
           <p className="sub mt2">{S.causes.body}</p>

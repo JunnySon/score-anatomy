@@ -145,6 +145,7 @@ export const S = {
     title: '어떤 시험을 넣을까요?',
     /** 시험 시행일. 날짜 문자열을 연, 월, 일로 잘라 쓴다(src/logic/dates.ts). */
     held: (y: number, m: number, d: number) => `${dateText(y, m, d)} 시행`,
+    count: (n: number) => `${n}문항`,
     gradedQ: '채점은 아직인가요?',
     gradedOptions: { not_yet: '아직 안 했어요', already: '이미 했어요' } as Record<GradedBefore, string>,
     seenQ: '이 시험지, 전에 풀어 본 적 있나요?',

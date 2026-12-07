@@ -4,7 +4,7 @@ import { findMissing, gradeExam, type Grade } from '../logic/scoring';
 import type { FillRule } from '../tapGuard';
 import type { AnswerValue, AppData, Exam, GradedBefore, InputMode, SeenBefore, Session, TestRun } from '../types';
 import { demoStore } from './demo';
-import { fillGradedWith, newSession, setAnswer } from './session';
+import { fillGradedWith, newSession, setAnswer, stageOf } from './session';
 import { store } from './store';
 import { activeRun, bindRun, isMine, isRunDone, logAnswer, logScreen, newRun, screenLogName, withActiveRun, withFinalAnswers } from './testlog';
 
@@ -167,6 +167,26 @@ export function resumeCandidate(d: AppData): { session: Session; exam: Exam } | 
     if (found) return found;
   }
   return null;
+}
+
+/**
+ * 시작 화면의 주인공 카드에 보이는 "가장 최근 결과"(지시서 9 의 5장). 채점까지 끝난 기록만 결과로 친다(점수와 막대가 있어야 한다).
+ * "이어서 보기"가 여는 기록이 채점된 기록이면 그 기록이라 카드와 버튼이 같은 것을 가리키고, 아니면(답을 넣는 중 등)
+ * 남은 기록 가운데 가장 나중에 채점한 것이다. 기록 화면에서 보이지 않는 기록(테스트 기기, 앞 참가자)은 고르지 않는다.
+ */
+export function recentResult(d: AppData): { session: Session; exam: Exam } | null {
+  const target = resumeCandidate(d);
+  if (target && stageOf(target.session, target.exam) === 'graded') return target;
+  const run = __SA_TOOLS__ ? activeRun(d) : null;
+  if (!run && isTestDevice(d)) return null;
+  let best: { session: Session; exam: Exam } | null = null;
+  for (const s of d.sessions) {
+    if (run && !isMine(run, s)) continue;
+    const exam = findExam(s.examId);
+    if (!exam || stageOf(s, exam) !== 'graded') continue;
+    if (!best || (s.gradedAt ?? '') > (best.session.gradedAt ?? '')) best = { session: s, exam };
+  }
+  return best;
 }
 
 /**

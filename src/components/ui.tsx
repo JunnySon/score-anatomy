@@ -247,7 +247,7 @@ export function BottomSheet({ title, onClose, children }: { title: string; onClo
       <div className="scrim" aria-hidden="true" onClick={onClose} />
       <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={panelRef}>
         <div className="sheet__head">
-          <h2 className="sheet__title title" id={titleId}>
+          <h2 className="sheet__title group" id={titleId}>
             {title}
           </h2>
           <button type="button" className="icon-btn" aria-label={S.common.close} onClick={onClose}>
@@ -286,7 +286,7 @@ export function ConfirmDialog({
     <div className="layer layer--center" ref={layerRef}>
       <div className="scrim" aria-hidden="true" onClick={onNo} />
       <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={bodyId} tabIndex={-1} ref={panelRef}>
-        <h2 className="title" id={titleId}>
+        <h2 className="group" id={titleId}>
           {title}
         </h2>
         <p className="sub mt2" id={bodyId}>

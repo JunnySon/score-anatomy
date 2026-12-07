@@ -1,4 +1,5 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { GlyphEmpty } from './components/glyphs';
 import { Screen, ScreenShownContext } from './components/ui';
 import { typesReadyOf } from './exams/validate';
 import { findMissing } from './logic/scoring';
@@ -79,14 +80,17 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 export function MissingExam() {
   return (
     <Screen tabs="current">
-      <p className="mt2" data-testid="exam-missing">
-        {S.missingExam.body}
-      </p>
-      <p className="mt4">
-        <a className="btn btn--secondary" href={href('/')} data-testid="exam-missing-back">
-          {S.missingExam.back}
-        </a>
-      </p>
+      <div className="card empty mt2">
+        <GlyphEmpty />
+        <p className="mt3" data-testid="exam-missing">
+          {S.missingExam.body}
+        </p>
+        <p className="mt4">
+          <a className="btn btn--secondary" href={href('/')} data-testid="exam-missing-back">
+            {S.missingExam.back}
+          </a>
+        </p>
+      </div>
     </Screen>
   );
 }

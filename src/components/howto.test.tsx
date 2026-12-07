@@ -39,7 +39,7 @@ describe('쓰는 법 바텀시트', () => {
   it('바텀시트 부품으로 그리고 제목은 "쓰는 법"이다', () => {
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
-    expect(html).toMatch(new RegExp(`<h2 class="sheet__title title" id="[^"]+">${S.guide.title}</h2>`));
+    expect(html).toMatch(new RegExp(`<h2 class="sheet__title group" id="[^"]+">${S.guide.title}</h2>`));
   });
 
   it('네 걸음을 차례로, 칸 그림 하나와 한 줄씩 보여 준다', () => {

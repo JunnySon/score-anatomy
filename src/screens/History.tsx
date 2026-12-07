@@ -1,9 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { platform } from '#platform';
 import { GlyphEmpty } from '../components/glyphs';
+import { ScoreBar } from '../components/ScoreBar';
 import { Badge, ConfirmDialog, Message, Screen } from '../components/ui';
 import { findExam, useCatalog } from '../exams';
-import { gradeExam } from '../logic/scoring';
+import { analyze, gradeExam, type Anatomy } from '../logic/scoring';
 import { navigate, settingsPath } from '../router';
 import { clearArchiveNotice, deleteAllSessions, deleteSession, isTestDevice, openSession, useAppData } from '../state/hooks';
 import { correctionNotice, correctionOf, resumePath, stageOf } from '../state/session';
@@ -24,7 +25,7 @@ import type { Session } from '../types';
  * 다른 시험 자료로 점수가 바뀌었으면 "다른 시험 자료로 다시 채점됨"을 붙인다(corrected 가 그 종류다).
  * 그 시험을 지금 시험 목록에서 찾지 못하면 null 이다(점수도 진행 상태도 알 수 없다, 작업 지시서 3의 5-2).
  */
-function summaryOf(session: Session): { score: string; corrected: 'correction' | 'rescored' | null } | null {
+function summaryOf(session: Session): { score: string; corrected: 'correction' | 'rescored' | null; an?: Anatomy } | null {
   const exam = findExam(session.examId);
   if (!exam) return null;
   const stage = stageOf(session, exam);
@@ -32,7 +33,12 @@ function summaryOf(session: Session): { score: string; corrected: 'correction' |
     try {
       const grade = gradeExam(exam, session);
       const notice = correctionNotice(correctionOf(session, exam, grade));
-      return { score: S.common.points(grade.actual), corrected: notice === null ? null : notice.kind === 'differs' ? 'rescored' : 'correction' };
+      return {
+        score: S.common.points(grade.actual),
+        corrected: notice === null ? null : notice.kind === 'differs' ? 'rescored' : 'correction',
+        // 목록의 작은 막대. 점수 해부와 같은 값으로 그린다. 지난 기록과 견주는 말은 붙이지 않는다.
+        an: analyze(exam, grade),
+      };
     } catch {
       return { score: S.history.inProgress, corrected: null };
     }
@@ -124,14 +130,16 @@ export function History() {
       ) : sessions.length === 0 ? (
         <>
           {/* 빈 화면의 칸 그림(작업 지시서 8 고침 3의 1-4). 꾸밈 그림이라 화면 낭독기에서 뺀다. */}
-          <GlyphEmpty />
-          <p className="mt4" data-testid="history-empty">
-            {S.history.empty}
-          </p>
+          <div className="card empty mt4">
+            <GlyphEmpty />
+            <p className="mt3" data-testid="history-empty">
+              {S.history.empty}
+            </p>
+          </div>
         </>
       ) : (
         <>
-          <ul className="rule-list mt4" aria-label={S.history.listLabel}>
+          <ul className="rule-list hlist mt4" aria-label={S.history.listLabel}>
             {sessions.map((s) => {
               const exam = findExam(s.examId);
               // 시험을 찾지 못한 기록은 기록을 시작한 때의 제목을 쓰고, 그것도 없는 옛 기록만 시험 id 를 쓴다(별도 검토 D2).
@@ -145,6 +153,7 @@ export function History() {
               // 정답 정정 알림을 아직 확인하지 않은 기록에는 표시를 붙이고 열기 버튼의 이름에도 넣는다.
               // 구분에 쓰는 글자(detail)와 지우기 버튼, 삭제 확인의 글자는 그대로 둔다.
               const corrected = summaries.get(s.id)?.corrected ?? null;
+              const an = summaries.get(s.id)?.an;
               const openLabel =
                 corrected === 'correction'
                   ? S.history.openCorrected(title, detail)
@@ -152,7 +161,7 @@ export function History() {
                     ? S.history.openRescored(title, detail)
                     : S.history.open(title, detail);
               return (
-                <li key={s.id} className="hitem" data-testid="history-item">
+                <li key={s.id} className="hitem card" data-testid="history-item">
                   {exam ? (
                     <button type="button" className="hitem__open" aria-label={openLabel} onClick={() => open(s)}>
                       <span className="inline">
@@ -165,6 +174,7 @@ export function History() {
                           {corrected === 'rescored' ? S.history.rescored : S.history.corrected}
                         </span>
                       ) : null}
+                      {an ? <ScoreBar an={an} mini /> : null}
                     </button>
                   ) : (
                     // 시험을 지금 시험 목록에서 찾지 못한 기록(작업 지시서 3의 5-2): 지우지 않고 그 자리에 안내를 둔다.

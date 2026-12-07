@@ -104,7 +104,7 @@ a {
 .hero {
   font-size: var(--fs-hero);
   line-height: var(--lh-hero);
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: var(--ls-tight);
 }
 .num {
@@ -116,12 +116,18 @@ a {
 .title {
   font-size: var(--fs-title);
   line-height: var(--lh-title);
+  font-weight: 800;
+  letter-spacing: var(--ls-tight);
+}
+/* 묶음 제목(화면 안의 구역 제목). */
+.group {
+  font-size: var(--fs-group);
+  line-height: var(--lh-group);
   font-weight: 700;
   letter-spacing: var(--ls-tight);
 }
-/* 총점과 큰 요약 숫자에만 쓰는 숫자 글꼴(둥근 숫자). 답 키, 표의 숫자, 본문은 쓰지 않는다. */
+/* 숫자는 같은 폭으로 그린다(둥근 숫자 글꼴은 쓰지 않는다). */
 .fig {
-  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 .strong {
@@ -248,7 +254,7 @@ a {
   transition: background-color var(--t);
 }
 .icon-btn:active {
-  background: var(--surface);
+  background: var(--line);
 }
 
 .body {
@@ -277,7 +283,7 @@ a {
 .dock {
   position: relative;
   flex: none;
-  background: var(--bg);
+  background: var(--surface);
   padding-bottom: var(--safe-bottom);
   box-shadow: var(--shadow-float);
 }
@@ -327,7 +333,6 @@ a {
   pointer-events: none;
 }
 .actions {
-  border-top: 1px solid var(--line);
   padding: var(--s3) max(var(--gutter), env(safe-area-inset-right)) var(--s3) max(var(--gutter), env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
@@ -378,7 +383,7 @@ a {
   background: var(--accent);
 }
 .tab:active {
-  background: var(--surface);
+  background: var(--line);
 }
 
 /* 버튼 */
@@ -428,11 +433,11 @@ details > summary:active {
 .btn--secondary {
   min-height: var(--main-h);
   border: 1px solid var(--outline);
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
 }
 .btn--secondary:active {
-  background: var(--surface);
+  background: var(--line);
 }
 /* 눌린 보조 버튼: 표면색 상자, 카드, 키패드 위 안내 판 안에서는 바탕(표면색)과 같아지지 않게 경계선 색으로 바뀐다(칩, 고르는 줄, 추정 배지와 같은 규칙). */
 .box .btn--secondary:active,
@@ -449,7 +454,7 @@ details > summary:active {
   font-weight: 400;
 }
 .btn--text:active {
-  background: var(--surface);
+  background: var(--line);
 }
 .btn--block {
   width: 100%;
@@ -465,7 +470,7 @@ details > summary:active {
 }
 /* 쓸 수 없는 보조 버튼(5행 방식 첫 쪽의 "이전" 등)은 잠긴 키처럼 눌러도 색이 바뀌지 않는다. 위의 상자 안 눌림 색보다 뒤에 둔다. */
 .btn--secondary[aria-disabled='true']:active {
-  background: var(--bg);
+  background: var(--surface);
 }
 .link {
   color: var(--accent);
@@ -483,7 +488,7 @@ details > summary:active {
   padding: 0 var(--s2);
   border: 1px solid var(--outline);
   border-radius: var(--r-chip);
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text-sub);
   font-size: var(--fs-cap);
   line-height: var(--lh-cap);
@@ -507,7 +512,7 @@ details > summary:active {
   transition: background-color var(--t);
 }
 .badge-btn:active .badge {
-  background: var(--surface);
+  background: var(--line);
 }
 .box .badge-btn:active .badge,
 .card .badge-btn:active .badge {
@@ -537,18 +542,30 @@ details > summary:active {
 /* 카드와 상자: 표면색(지시서 5장). 그 안의 안내문은 배경색으로 바꿔서 구분한다. 입력 칸은 표면색 그대로 두고 테두리로 구분한다. */
 .card {
   border-radius: var(--r-card);
-  padding: var(--s4);
+  padding: var(--s5);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
+  border: 1px solid transparent;
   --under: var(--surface);
 }
 .card .msg,
 .card .btn--text:active {
-  background: var(--bg);
+  background: var(--line);
 }
 .box {
   border-radius: var(--r-card);
   padding: var(--s4);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
+  border: 1px solid transparent;
+  --under: var(--surface);
+}
+/* 어두운 화면의 카드는 그림자 대신 1px 선으로 가른다. */
+@media (prefers-color-scheme: dark) {
+  .card,
+  .box {
+    border-color: var(--line);
+  }
 }
 
 .msg {
@@ -568,11 +585,11 @@ details > summary:active {
   margin-bottom: var(--s4);
 }
 .notice .btn--text:active {
-  background: var(--bg);
+  background: var(--line);
 }
 /* 시험 선택 화면의 받은 시험 자료 안내(작업 지시서 3의 5-4): 정정 알림과 같은 중립 안내 모양이다. 안의 글자 버튼은 누를 때 배경색으로 구분한다. */
 .remote-notice .btn--text:active {
-  background: var(--bg);
+  background: var(--line);
 }
 /* 쓸 수 없는 동안(aria-disabled)의 글자 버튼은 잠긴 키처럼 눌림 색을 보이지 않는다(받은 자료 안내의 "새로 확인"이 응답을 기다리는 동안).
    상자, 카드, 안내 안의 글자 버튼 눌림 색과 겨루므로 그 규칙들보다 뒤에 둔다. */
@@ -595,7 +612,7 @@ details > summary:active {
   padding: var(--s2) var(--s3);
   border: 1px solid var(--outline);
   border-radius: var(--r-btn);
-  background: var(--bg);
+  background: var(--surface);
   text-align: left;
   transition:
     border-color var(--t),
@@ -608,7 +625,7 @@ details > summary:active {
 }
 /* 눌린 고르는 줄: 배경색인 곳에서는 표면색, 표면색 상자와 카드 안에서는 경계선 색으로 바뀐다. */
 .opt:active {
-  background: var(--surface);
+  background: var(--line);
 }
 .box .opt:active,
 .card .opt:active {
@@ -673,7 +690,7 @@ details > summary:active {
   padding: 0 var(--s4);
   border: 1px solid var(--outline);
   border-radius: var(--r-chip);
-  background: var(--bg);
+  background: var(--surface);
   transition:
     border-color var(--t),
     background-color var(--t);
@@ -695,7 +712,7 @@ details > summary:active {
 }
 /* 눌린 칩: 바탕이 배경색인 곳에서는 표면색, 표면색 상자(등급컷 상자) 안에서는 경계선 색으로 바뀐다. */
 .chip:active {
-  background: var(--surface);
+  background: var(--line);
 }
 .box .chip:active,
 .card .chip:active {
@@ -717,7 +734,7 @@ details > summary:active {
   height: 6px;
   border: 1px solid var(--outline);
   border-radius: 3px;
-  background: linear-gradient(to right, var(--outline) var(--progress-end), var(--bg) var(--progress-end)) border-box;
+  background: linear-gradient(to right, var(--outline) var(--progress-end), var(--surface) var(--progress-end)) border-box;
   transition: --progress var(--t);
 }
 
@@ -733,19 +750,116 @@ details > summary:active {
   justify-content: space-between;
   gap: var(--s2);
 }
+/* 답 넣기의 주인공 카드: 진행 줄, 지금 문항 번호, 칸 두 줄. 번호 자리의 높이는 화면 높이로만 정한다.
+   아래 고정 띠(키패드 위 안내문이 뜨면 커진다)에 맞춰 늘고 줄면 칸이 움직여, 같은 자리를 다시 눌렀을 때 다른 칸이 눌린다. */
+.stage {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--s2);
+  padding: var(--s3);
+}
 .now {
   flex: none;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--s2);
-  margin-top: var(--s2);
+  padding: var(--s2) var(--s2) var(--s3);
+  position: relative;
+}
+.now:not(:has(.entry)) {
+  justify-content: center;
+}
+.now:not(:has(.entry)) .now__main {
+  align-items: center;
+}
+.now .hero {
+  line-height: var(--fs-hero);
+  white-space: nowrap;
+}
+/* 화면이 넉넉하면 남는 높이를 번호, 번호 자리, 칸이 나눠 가진다. 카드 안에 눈에 보이는 빈칸이 64px 를 넘지 않게 한다.
+   번호 자리와 칸 높이는 화면 높이(안전 영역을 뺀 값)로만 정하고, 객관식과 단답형이 같아서 유형이 바뀌어도 칸이 움직이지 않는다.
+   474px 는 위 띠, 진행 줄, 안내 줄, 단답형 키패드, 그리고 키패드 위 안내문이 떴을 때 더 필요한 높이다.
+   글자를 키우면 안내문이 커지는 만큼(1rem 이 16px 보다 큰 몫의 12배) 칸을 낮춘다.
+   객관식은 키가 한 줄 적어 남는 높이를 카드 아랫여백과 안내 줄 위아래에 나눈다. 모두 칸 아래라서 칸은 그대로다. */
+@media (min-height: 701px) {
+  .stage {
+    --view: calc(100vh - env(safe-area-inset-top) - var(--safe-bottom));
+    --view: calc(100dvh - env(safe-area-inset-top) - var(--safe-bottom));
+    --big-text: calc((1rem - 16px) * 12);
+    --cell-h: clamp(48px, calc((var(--view) - 628px - var(--big-text)) / 2), 144px);
+  }
+  .stage .cell {
+    min-height: var(--cell-h);
+  }
+  .stage .cell__val:not(.cell__val--small) {
+    font-size: var(--fs-group);
+    line-height: var(--lh-group);
+    font-weight: 800;
+  }
+  .stage .now {
+    min-height: calc(var(--view) - 474px - var(--big-text) - 2 * var(--cell-h));
+  }
+  .stage .now:not(:has(.entry)) {
+    padding-top: var(--s2);
+  }
+  .stage .now .hero {
+    font-size: clamp(4rem, 12vh, 96px);
+    line-height: 1.1;
+  }
+  .stage .now:has(.entry) .hero {
+    font-size: clamp(4rem, 9.5vh, 80px);
+  }
+  .stage:not(:has(.entry)) .groups {
+    margin-bottom: 40px;
+  }
+  .stage + .hint {
+    margin-block: auto;
+    padding-top: var(--s2);
+  }
+}
+/* 낮은 화면(360x640)에서도 답 넣기가 스크롤 없이 들어오게 카드의 안쪽 여백을 줄인다.
+   객관식은 키가 한 줄 적어 남는 높이를 카드 아랫여백과 안내 줄 위아래에 나눈다. 칸 높이와 자리는 두 유형이 같다. */
+@media (max-height: 700px) {
+  .stage {
+    margin-top: var(--s1);
+    padding: var(--s2) var(--s3);
+  }
+  .now,
+  .now:not(:has(.entry)) {
+    padding: var(--s1) var(--s2) 0;
+  }
+  .stage:not(:has(.entry)) .groups {
+    margin-bottom: 40px;
+  }
+  .stage + .hint {
+    margin-block: auto;
+    padding-top: var(--s2);
+  }
 }
 .now__main {
   display: flex;
   flex-direction: column;
 }
+/* 점수 배지: 객관식은 번호 오른쪽 위에, 단답형은 답 칸 바로 위에 놓는다. */
 .now__badge {
-  margin-bottom: var(--s3);
+  position: absolute;
+  top: calc(50% - 60px);
+  right: var(--s2);
+}
+.now:not(:has(.entry)) .now__badge {
+  position: static;
+  align-self: center;
+  margin-top: var(--s6);
+}
+/* 낮은 화면의 단답형은 번호 자리가 낮아 배지를 맨 위에 두고 답 칸을 아래에 붙인다. 가운데 기준으로 두면 배지가 진행 막대에 겹친다. */
+@media (max-height: 700px) {
+  .now:has(.entry) .now__badge {
+    top: 0;
+  }
+  .now:has(.entry) .entry {
+    align-self: flex-end;
+  }
 }
 .entry {
   margin-left: auto;
@@ -762,6 +876,49 @@ details > summary:active {
 .entry--wide {
   margin-left: 0;
   width: 100%;
+}
+/* 글자를 키웠거나 폭이 좁으면(카드 안이 16rem 이하) 번호와 답 칸이 한 줄에 들게 번호를 줄이고 배지를 맨 위 오른쪽에 둔다.
+   두 유형이 같은 규칙이라 번호 자리 높이가 같다. */
+.stage {
+  container-type: inline-size;
+}
+@container (max-width: 16rem) {
+  .stage .now.now {
+    justify-content: flex-start;
+    padding-top: var(--s1);
+    padding-bottom: 0;
+  }
+  .stage .now.now .now__main {
+    align-items: flex-start;
+  }
+  /* 큰 글자에서는 안내문이 커져 덧댄 아랫여백을 두지 않는다. */
+  .stage .groups.groups {
+    margin-bottom: 0;
+  }
+  .stage .now.now .hero {
+    font-size: min(var(--fs-hero), 24cqw);
+    line-height: 1.1;
+  }
+  .stage .now.now .now__badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+  }
+  .stage .now.now .entry {
+    align-self: flex-end;
+    min-width: 0;
+    flex: 0 1 8rem;
+    padding: 0 var(--s2);
+  }
+}
+/* 지원 범위(360px) 아래의 좁은 폭에서도 칸이 48px 에 가깝게 카드 좌우 여백을 줄인다. */
+@media (max-width: 359px) {
+  .stage,
+  .review-card.review-card,
+  .card:has(> .grid5) {
+    padding-inline: var(--s1);
+  }
 }
 .groups {
   flex: none;
@@ -850,13 +1007,19 @@ details > summary:active {
 .cell--missing {
   border: 2px solid var(--warn);
   padding: 1px;
-  background: var(--bg);
+  background: var(--surface);
 }
 .cell--missing .cell__val {
   color: var(--warn);
 }
+/* 직전 묶음이 없는 첫 묶음에서도 윗줄 자리를 옅은 점선으로 그려 카드 가운데가 비어 보이지 않게 한다. 누르는 칸이 아니라서 윤곽을 옅게 둔다. */
 .cell--ghost {
-  visibility: hidden;
+  border-style: dashed;
+  background: transparent;
+  opacity: 0.55;
+}
+.cell--ghost:active {
+  background: transparent;
 }
 .cell--tall {
   min-height: 56px;
@@ -1030,7 +1193,7 @@ details > summary:active {
 .mark-cell--doubt {
   border: 2px solid var(--text);
   padding: 2px 1px;
-  background: var(--bg);
+  background: var(--surface);
 }
 .mark-cell--doubt .mark-cell__tag {
   font-weight: 600;
@@ -1039,13 +1202,13 @@ details > summary:active {
 .mark-cell--guess {
   border: 2px solid var(--seg-guess);
   padding: 2px 1px;
-  background: repeating-linear-gradient(135deg, var(--seg-guess) 0 1.5px, var(--bg) 1.5px 7px);
+  background: repeating-linear-gradient(135deg, var(--seg-guess) 0 1.5px, var(--surface) 1.5px 7px);
 }
 .mark-cell--guess:active {
   background: repeating-linear-gradient(135deg, var(--seg-guess) 0 1.5px, var(--line) 1.5px 7px);
 }
 .mark-cell--guess span {
-  background: var(--bg);
+  background: var(--surface);
 }
 .mark-cell--guess .mark-cell__tag {
   color: var(--seg-guess);
@@ -1080,11 +1243,11 @@ details > summary:active {
 }
 .mark-chip--doubt {
   border: 2px solid var(--text);
-  background: var(--bg);
+  background: var(--surface);
 }
 .mark-chip--guess {
   border: 2px solid var(--seg-guess);
-  background: repeating-linear-gradient(135deg, var(--seg-guess) 0 1.5px, var(--bg) 1.5px 6px);
+  background: repeating-linear-gradient(135deg, var(--seg-guess) 0 1.5px, var(--surface) 1.5px 6px);
 }
 /* 단답형 번호는 같은 폭의 칸으로 둔다(기본 글자 크기에서는 한 줄에 네 칸). "자신 없음"이 붙어도 칸의 크기와 자리가 바뀌지 않는다.
    내용에 맞춰 폭이나 높이가 늘면 뒤 번호가 밀려서, 같은 자리를 다시 눌렀을 때 옆 번호가 눌린다.
@@ -1113,7 +1276,7 @@ details > summary:active {
 .short-mark[aria-pressed='true'] {
   border: 2px solid var(--text);
   padding: 0 calc(var(--s1) - 1px);
-  background: var(--bg);
+  background: var(--surface);
 }
 .short-mark:active {
   background: var(--line);
@@ -1145,15 +1308,15 @@ details > summary:active {
 }
 .seg--hatch {
   border: 2px solid var(--seg-guess);
-  background: repeating-linear-gradient(135deg, var(--seg-guess) 0 2px, var(--under, var(--bg)) 2px 6px);
+  background: repeating-linear-gradient(135deg, var(--seg-guess) 0 2px, var(--under, var(--surface)) 2px 6px);
 }
 .seg--outline {
   border: 2px solid var(--seg-slip);
-  background: var(--under, var(--bg));
+  background: var(--under, var(--surface));
 }
 .seg--dashed {
   border: 2px dashed var(--seg-rest);
-  background: var(--under, var(--bg));
+  background: var(--under, var(--surface));
 }
 .bar--mini {
   height: 16px;
@@ -1189,7 +1352,13 @@ details > summary:active {
   width: 20px;
   height: 20px;
 }
-/* 막대 아래의 범례: 네 조각을 막대와 같은 무늬와 색으로 늘 모두 적는다(0점인 조각도 줄을 남긴다). 점수는 적지 않는다.
+/* 아래 고정 띠와 바텀시트는 흰 면이라 그 안의 안내문은 바탕색으로 상자를 보인다. */
+.dock .msg,
+.sheet .msg {
+  background: var(--bg);
+}
+
+/* 막대 아래의 범례: 표시 행이 없는 두 조각을 막대와 같은 무늬와 색으로 적는다(0점인 조각도 줄을 남긴다). 점수는 적지 않는다.
    점수는 막대의 설명 라벨과 아래 표시 행이 전한다. 화면 낭독기에서는 뺀다(막대의 설명 라벨이 값이 있는 조각을 읽어 주고, 표시 행과 문장이 나머지를 전한다). */
 .seg-legend {
   display: grid;
@@ -1250,11 +1419,11 @@ details > summary {
 }
 /* 눌린 펼침 설명: 글자 버튼과 같이 배경색인 곳에서는 표면색, 표면색 상자와 카드 안에서는 배경색으로 바뀐다. */
 details > summary:active {
-  background: var(--surface);
+  background: var(--line);
 }
 .box details > summary:active,
 .card details > summary:active {
-  background: var(--bg);
+  background: var(--line);
 }
 details > summary::-webkit-details-marker {
   display: none;
@@ -1298,7 +1467,7 @@ details[open] > summary::after {
   position: relative;
   max-height: 92%;
   overflow-y: auto;
-  background: var(--bg);
+  background: var(--surface);
   border-top: 1px solid var(--line);
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   /* 바텀시트는 떠 있는 면이라 위쪽으로 옅은 그림자를 드리운다(아래 고정 띠와 같은 값). */
@@ -1322,7 +1491,7 @@ details[open] > summary::after {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--bg);
+  background: var(--surface);
 }
 .sheet__title {
   flex: 1;
@@ -1332,9 +1501,10 @@ details[open] > summary::after {
 }
 .dialog {
   position: relative;
-  background: var(--bg);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r-btn);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
   padding: var(--s5);
   animation: fade var(--t) ease-out;
 }
@@ -1399,16 +1569,13 @@ details[open] > summary::after {
   align-items: center;
   gap: var(--s3);
 }
-.brand__name {
-  font-size: var(--fs-num);
-  line-height: var(--lh-num);
-}
 /* 이름 줄 오른쪽 끝의 설정 버튼. 글자를 아주 키워 한 줄에 들지 않으면 다음 줄로 내려간다. */
 .brand__end {
   margin-left: auto;
 }
 /* 네 걸음은 같은 폭으로 한 줄에 둔다. 글자를 아주 키워 한 낱말("표시하기")이 칸보다 넓어지면 그 칸이 넓어지고,
    그래도 모자라면 다음 줄로 내려간다. 한글 낱말 중간에서는 줄을 바꾸지 않는다(.steps4__label). */
+
 .steps4 {
   display: flex;
   flex-wrap: wrap;
@@ -1429,7 +1596,7 @@ details[open] > summary::after {
   width: 56px;
   height: 56px;
   border-radius: var(--r-card);
-  background: var(--surface);
+  background: var(--bg);
 }
 .steps4__label {
   font-size: var(--fs-cap);
@@ -1483,6 +1650,139 @@ details[open] > summary::after {
 .rule-list > li:last-child {
   border-bottom: 1px solid var(--line);
 }
+/* 카드 안의 줄 목록은 카드의 가장자리에 선을 겹치지 않는다. */
+.facts.card {
+  padding-block: var(--s2);
+}
+.facts.card > li:first-child {
+  border-top: 0;
+}
+.facts.card > li:last-child {
+  border-bottom: 0;
+}
+
+/* 바탕 위의 고르는 줄은 흰 면에 옅은 그림자를 둔 카드다. 시험 목록은 카드 모서리와 여백을 쓴다. */
+.opts--cards .opt {
+  box-shadow: var(--shadow-card);
+}
+.opts--exams {
+  gap: var(--s3);
+}
+.opts--exams .opt {
+  padding: var(--s4);
+  border-radius: var(--r-card);
+}
+.opts--exams .opt[aria-checked='true'] {
+  padding: calc(var(--s4) - 1px);
+}
+
+/* 입력 확인: 30칸을 한 카드에. 칸 높이는 화면 높이로만 정해서 아래 띠에 안내가 떠도 칸이 움직이지 않는다. */
+.review-card {
+  padding: var(--s3);
+}
+.review-card .cell--tall {
+  min-height: clamp(56px, calc((100vh - 412px) / 6), 80px);
+  min-height: clamp(56px, calc((100dvh - 412px - env(safe-area-inset-top) - var(--safe-bottom)) / 6), 80px);
+}
+
+/* 낮은 화면(360x640)에서는 여섯 줄이 첫 화면에 다 들어오게 카드 여백과 칸 높이를 줄인다. */
+@media (max-height: 700px) {
+  .review-card {
+    margin-top: var(--s2);
+    padding: var(--s2);
+  }
+  .review-card .cell--tall {
+    min-height: var(--touch);
+  }
+}
+
+/* 채점 결과: 받은 점수가 가운데에 놓인 카드 하나 */
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin-top: var(--s2);
+}
+.body--fit > .result {
+  flex: 1 0 auto;
+}
+.result .inline {
+  justify-content: center;
+}
+
+/* 빈 상태: 칸 그림과 한 줄을 카드 가운데에 */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-block: var(--s8);
+}
+
+/* 다시 풀기: 답 넣기와 같은 층. 문항 번호 카드가 남는 높이를 갖는다(카드 안에 누르는 것은 없다). */
+.now.card {
+  margin-top: var(--s2);
+  padding: var(--s4);
+}
+.body--fit > .now--stage {
+  flex: 1 0 auto;
+}
+.now.now--stage {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s3);
+}
+.now.now--stage .now__main {
+  align-items: center;
+}
+.now.now--stage .now__badge {
+  position: static;
+  align-self: center;
+  margin: 0;
+}
+.now.now--stage .entry {
+  align-self: center;
+  margin: 0;
+  min-width: 160px;
+}
+
+/* 화면이 넉넉하면 번호와 답 칸을 키워 답 넣기와 같은 크기로 보이게 한다. */
+@media (min-height: 701px) {
+  .now.now--stage .hero {
+    font-size: clamp(4rem, 12vh, 96px);
+    line-height: 1.1;
+  }
+  .now.now--stage .entry {
+    height: 72px;
+    min-width: 200px;
+  }
+}
+
+/* 기록 목록: 기록 하나가 카드 하나. 점수 아래에 작은 막대 */
+.hlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.hlist .hitem.card {
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+}
+/* 목록의 줄 선(.rule-list) 대신 카드 테두리를 쓴다. */
+.hlist.hlist > li.card {
+  border: 1px solid transparent;
+}
+@media (prefers-color-scheme: dark) {
+  .hlist.hlist > li.card {
+    border-color: var(--line);
+  }
+}
+.hitem__open .bar-box {
+  display: block;
+  width: 100%;
+  margin-top: var(--s2);
+}
 .hitem {
   display: flex;
   align-items: center;
@@ -1501,10 +1801,10 @@ details[open] > summary::after {
   border-radius: var(--r-btn);
   transition: background-color var(--t);
 }
-/* 눌린 기록 줄: 배경색 위라 표면색으로 바뀐다(누르는 순간 바로, 손을 떼면 --t 동안 돌아감).
+/* 눌린 기록 줄: 눌리면 경계선 색으로 바뀐다(누르는 순간 바로, 손을 떼면 --t 동안 돌아감).
    시험을 찾지 못한 기록 자리(div.hitem__open)는 누를 수 없어서 버튼에만 건다. */
 button.hitem__open:active {
-  background: var(--surface);
+  background: var(--line);
 }
 
 /* 움직임 줄이기 설정을 따른다 */
@@ -1517,4 +1817,93 @@ button.hitem__open:active {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* 시작 화면의 주인공 카드: 네 걸음과 결과 미리보기. 남는 높이를 이 카드가 채우고, 두 구역은 카드 안에서 고르게 벌어진다. */
+.start-hero {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  /* 남는 높이는 위, 가운데, 아래에 나눠 카드 안 한 곳에 빈칸이 몰리지 않게 한다. */
+  justify-content: space-evenly;
+  gap: var(--s6);
+}
+.start-hero .steps4__tile {
+  width: 64px;
+  height: 64px;
+}
+/* 좁은 폭(360px)에서도 네 걸음이 한 줄에 들게 칸과 안쪽 여백을 줄인다. */
+@media (max-width: 380px) {
+  .start-hero {
+    padding: var(--s4);
+  }
+  .start-hero .steps4__tile {
+    width: 56px;
+    height: 56px;
+  }
+}
+/* 낮은 화면에서는 칸 그림, 여백, 점수 줄을 좁혀 360x640 에서 카드가 첫 화면에 다 들어오게 한다.
+   점수와 맞힌 수는 한 줄에 두고, 좁으면 맞힌 수가 다음 줄로 내려간다. */
+@media (max-height: 700px) {
+  .start-hero {
+    margin-top: var(--s2);
+    padding-block: var(--s2);
+    gap: var(--s1);
+  }
+  .start-hero .steps4__tile {
+    width: 44px;
+    height: 44px;
+  }
+  .start-hero .start-hero__steps {
+    gap: var(--s1);
+  }
+  .start-hero .steps4__more {
+    margin-top: 0;
+  }
+  .start-hero > .start-hero__preview {
+    padding-top: var(--s1);
+  }
+  .start-hero .hero {
+    line-height: 1;
+  }
+  .start-hero__score {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--s3);
+    margin-top: 0;
+  }
+  .start-hero__preview .mt3 {
+    margin-top: var(--s1);
+  }
+}
+/* 네 걸음의 칸 폭은 글자 길이를 따른다. 같은 폭으로 나누면 가장 긴 "점수 해부 보기"가 두 줄로 꺾인다. */
+.start-hero .steps4__item {
+  flex: 1 1 auto;
+}
+.start-hero__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.start-hero__preview {
+  border-top: 1px solid var(--line);
+  padding-top: var(--s5);
+}
+/* 최근 결과: 시험 이름, 점수, 작은 막대를 카드 가운데에 고르게 둔다. */
+.start-hero__recent {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: var(--s3);
+  text-align: center;
+}
+.start-hero__recent .inline {
+  justify-content: center;
+}
+.start-hero__recent + .steps4__more {
+  margin-top: 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
 }

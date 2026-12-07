@@ -19,9 +19,11 @@ export function ScoreBar({ an, mini }: { an: Anatomy; mini?: boolean }) {
   if (stacked) labelStyle = { right: `${100 - p}%` };
   else if (p < 8) labelStyle = { left: 0 };
   else labelStyle = { left: `${p}%`, transform: 'translateX(-50%)' };
+  // 작은 막대는 버튼 안(기록 목록)에도 들어가서 span 으로 그린다.
+  const Box = mini ? 'span' : 'div';
   return (
-    <div>
-      <div
+    <Box className="bar-box">
+      <Box
         className={`bar${mini ? ' bar--mini' : ''}`}
         role="img"
         aria-label={S.anatomy.barLabel(an.total, an.plainCorrectPoints, an.guessCorrectPoints, an.slipPoints, an.otherWrongPoints, an.allCorrectGuessCount > 0)}
@@ -32,7 +34,7 @@ export function ScoreBar({ an, mini }: { an: Anatomy; mini?: boolean }) {
           .map(([kind, v]) => (
             <span key={kind} className={`seg seg--${kind}`} style={{ width: `${pct(v)}%` }} data-seg={kind} data-points={v} />
           ))}
-      </div>
+      </Box>
       {mini ? null : (
         <div className={`ticks${stacked && an.actual < an.total ? ' ticks--stacked' : ''}`} aria-hidden="true">
           {an.actual < an.total ? (
@@ -49,6 +51,6 @@ export function ScoreBar({ an, mini }: { an: Anatomy; mini?: boolean }) {
           </span>
         </div>
       )}
-    </div>
+    </Box>
   );
 }

@@ -17,6 +17,7 @@ export function Score({ h, grade }: { h: SessionHandle; grade: Grade }) {
     <Screen
       top={<TopBar title={S.score.top} />}
       tabs="current"
+      bodyClass="body--fit"
       // 알림이 닫히면 아래 내용이 위로 올라오므로, 같은 자리를 연달아 누른 것이 올라온 요소에 닿지 않게 한다.
       guardKey={notice ? 'correction' : 'plain'}
       // 넘겨받은 새 판으로 정정 알림이 생기면 아래 내용이 내려간다. 그때는 마지막 누름과 상관없이 잠깐 막는다(별도 검토 A3).
@@ -38,6 +39,7 @@ export function Score({ h, grade }: { h: SessionHandle; grade: Grade }) {
       }
     >
       {notice ? <CorrectionNotice notice={notice} onAck={() => h.update((s) => acknowledgeCorrection(s, exam))} /> : null}
+      <div className="card result">
       <div className="inline">
         <p className="sub">{exam.title}</p>
         {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
@@ -61,6 +63,7 @@ export function Score({ h, grade }: { h: SessionHandle; grade: Grade }) {
           {S.common.editedAfterGrading(session.answersEditedAfterGrading)}
         </p>
       ) : null}
+      </div>
     </Screen>
   );
 }

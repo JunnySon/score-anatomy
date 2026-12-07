@@ -1,3 +1,4 @@
+import { GlyphEmpty } from '../components/glyphs';
 import { Badge, IconCross, Option, Screen, TopBar } from '../components/ui';
 import { examShiftKey } from '../exams/merge';
 import { acceptedAnswers } from '../exams/validate';
@@ -69,7 +70,10 @@ export function Causes({ h, grade }: { h: SessionHandle; grade: Grade }) {
         {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
       </div>
       {wrong.length === 0 ? (
-        <p className="mt4">{S.causes.empty}</p>
+        <div className="card empty mt4">
+          <GlyphEmpty />
+          <p className="mt3">{S.causes.empty}</p>
+        </div>
       ) : (
         <>
           <p className="sub mt2">{S.causes.body}</p>
@@ -84,7 +88,7 @@ export function Causes({ h, grade }: { h: SessionHandle; grade: Grade }) {
               return (
                 <li key={w.no} className="card" data-testid={`wrong-${w.no}`}>
                   <div className="inline">
-                    <h3 className="title">{S.common.itemNo(w.no)}</h3>
+                    <h3 className="group">{S.common.itemNo(w.no)}</h3>
                     <Badge>{S.common.points(w.points)}</Badge>
                     <span className="tag tag--bad">
                       <IconCross />
@@ -130,7 +134,7 @@ export function Causes({ h, grade }: { h: SessionHandle; grade: Grade }) {
           {allCorrectItems.map((it) => (
             <li key={it.no} className="card" data-testid={`all-correct-${it.no}`}>
               <div className="inline">
-                <h3 className="title">{S.common.itemNo(it.no)}</h3>
+                <h3 className="group">{S.common.itemNo(it.no)}</h3>
                 <Badge>{S.common.points(it.points)}</Badge>
               </div>
               <p className="mt2">{S.causes.allCorrect}</p>

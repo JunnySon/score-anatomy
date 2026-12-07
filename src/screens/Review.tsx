@@ -66,7 +66,8 @@ export function Review({ h }: { h: SessionHandle }) {
     >
       <h2 className="title">{S.review.title}</h2>
       <p className="sub mt2">{S.review.hint}</p>
-      <div className="grid5 mt4" role="group" aria-label={S.review.gridLabel}>
+      <div className="card review-card mt4">
+      <div className="grid5" role="group" aria-label={S.review.gridLabel}>
         {exam.items.map((it) => {
           const v = session.answers[it.no];
           const isMissing = missing.includes(it.no);
@@ -92,6 +93,7 @@ export function Review({ h }: { h: SessionHandle }) {
             </button>
           );
         })}
+      </div>
       </div>
     </Screen>
   );

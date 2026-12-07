@@ -777,28 +777,41 @@ details > summary:active {
   line-height: var(--fs-hero);
   white-space: nowrap;
 }
-/* 화면이 넉넉하면 번호 자리가 남는 높이를 가져간다. 빼는 값은 위 띠, 진행 줄, 칸 두 줄, 키패드, 그리고 안내문이 떴을 때 더 필요한 높이다.
-   단답형은 숫자 키가 한 줄 더 있어 그만큼(72px) 덜 가져간다(문항 유형이 바뀌는 순간은 누름 보호가 막는다). */
+/* 화면이 넉넉하면 남는 높이를 번호, 번호 자리, 칸이 나눠 가진다. 카드 안에 눈에 보이는 빈칸이 64px 를 넘지 않게 한다.
+   모두 화면 높이(안전 영역을 뺀 값)로만 정한다. 402px 는 위 띠, 진행 줄, 안내 줄, 키패드, 그리고 키패드 위 안내문이 떴을 때 더 필요한 높이다.
+   단답형은 숫자 키가 한 줄 더 있어 번호 자리를 72px 덜 가져간다(문항 유형이 바뀌는 순간은 누름 보호가 막는다).
+   번호의 아래 끝값이 4rem 이라 글자를 키운 기기에서는 주 숫자 크기 그대로다. */
 @media (min-height: 701px) {
+  .stage {
+    --view: calc(100vh - env(safe-area-inset-top) - var(--safe-bottom));
+    --view: calc(100dvh - env(safe-area-inset-top) - var(--safe-bottom));
+    --cell-h: clamp(48px, calc((var(--view) - 628px) / 2), 144px);
+  }
+  .stage .cell {
+    min-height: var(--cell-h);
+  }
+  .stage .cell__val:not(.cell__val--small) {
+    font-size: var(--fs-group);
+    line-height: var(--lh-group);
+    font-weight: 800;
+  }
   .stage .now {
-    min-height: calc(100vh - 490px);
-    min-height: calc(100dvh - 490px - env(safe-area-inset-top) - var(--safe-bottom));
+    min-height: calc(var(--view) - 402px - 2 * var(--cell-h));
+  }
+  .stage .now:not(:has(.entry)) {
+    padding-top: var(--s4);
+    padding-bottom: 0;
+  }
+  .stage .now .hero {
+    font-size: clamp(4rem, 12vh, 96px);
+    line-height: 1.1;
   }
   .stage .now:has(.entry) {
-    min-height: calc(100vh - 562px);
-    min-height: calc(100dvh - 562px - env(safe-area-inset-top) - var(--safe-bottom));
+    min-height: calc(var(--view) - 474px - 2 * var(--cell-h));
   }
-}
-/* 칸은 흰 카드 안에서 회색 면으로 뒤집는다. */
-.stage .cell {
-  background: var(--bg);
-}
-.stage .cell[aria-current='true'] {
-  background: var(--accent-soft);
-}
-.stage .cell:active,
-.stage .cell[aria-current='true']:active {
-  background: var(--line);
+  .stage .now:has(.entry) .hero {
+    font-size: clamp(4rem, 9.5vh, 80px);
+  }
 }
 /* 낮은 화면(360x640)에서도 답 넣기가 스크롤 없이 들어오게 카드의 안쪽 여백을 줄인다. */
 @media (max-height: 700px) {
@@ -811,6 +824,15 @@ details > summary:active {
   }
   .now:not(:has(.entry)) {
     padding-top: var(--s1);
+  }
+  /* 객관식은 키가 한 줄 적어 아래가 남는다. 칸을 키우고, 남는 높이는 안내 줄 위아래로 나눠 64px 를 넘지 않게 한다.
+     키패드 위 안내문이 떠도 칸은 움직이지 않는다(안내 줄 자리만 줄어든다). */
+  .stage:not(:has(.entry)) .cell {
+    min-height: 64px;
+  }
+  .stage + .hint {
+    margin-block: auto;
+    padding-top: var(--s2);
   }
 }
 .now__main {
@@ -827,6 +849,15 @@ details > summary:active {
   position: static;
   align-self: center;
   margin-top: var(--s6);
+}
+/* 낮은 화면의 단답형은 번호 자리가 낮아 배지를 맨 위에 두고 답 칸을 아래에 붙인다. 가운데 기준으로 두면 배지가 진행 막대에 겹친다. */
+@media (max-height: 700px) {
+  .now:has(.entry) .now__badge {
+    top: 0;
+  }
+  .now:has(.entry) .entry {
+    align-self: flex-end;
+  }
 }
 .entry {
   margin-left: auto;
@@ -936,8 +967,14 @@ details > summary:active {
 .cell--missing .cell__val {
   color: var(--warn);
 }
+/* 직전 묶음이 없는 첫 묶음에서도 윗줄 자리를 옅은 점선으로 그려 카드 가운데가 비어 보이지 않게 한다. 누르는 칸이 아니라서 윤곽을 옅게 둔다. */
 .cell--ghost {
-  visibility: hidden;
+  border-style: dashed;
+  background: transparent;
+  opacity: 0.55;
+}
+.cell--ghost:active {
+  background: transparent;
 }
 .cell--tall {
   min-height: 56px;
@@ -1603,7 +1640,8 @@ button.hitem__open:active {
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  /* 남는 높이는 위, 가운데, 아래에 나눠 카드 안 한 곳에 빈칸이 몰리지 않게 한다. */
+  justify-content: space-evenly;
   gap: var(--s6);
 }
 .start-hero .steps4__tile {
@@ -1632,6 +1670,10 @@ button.hitem__open:active {
   .start-hero > .start-hero__preview {
     padding-top: var(--s2);
   }
+}
+/* 네 걸음의 칸 폭은 글자 길이를 따른다. 같은 폭으로 나누면 가장 긴 "점수 해부 보기"가 두 줄로 꺾인다. */
+.start-hero .steps4__item {
+  flex: 1 1 auto;
 }
 .start-hero__steps {
   display: flex;

@@ -139,7 +139,7 @@ export function History() {
         </>
       ) : (
         <>
-          <ul className="hlist mt4" aria-label={S.history.listLabel}>
+          <ul className="rule-list hlist mt4" aria-label={S.history.listLabel}>
             {sessions.map((s) => {
               const exam = findExam(s.examId);
               // 시험을 찾지 못한 기록은 기록을 시작한 때의 제목을 쓰고, 그것도 없는 옛 기록만 시험 id 를 쓴다(별도 검토 D2).

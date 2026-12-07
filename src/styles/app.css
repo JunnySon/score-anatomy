@@ -1768,6 +1768,15 @@ details[open] > summary::after {
 .hlist .hitem.card {
   padding: var(--s2) var(--s2) var(--s2) var(--s4);
 }
+/* 목록의 줄 선(.rule-list) 대신 카드 테두리를 쓴다. */
+.hlist.hlist > li.card {
+  border: 1px solid transparent;
+}
+@media (prefers-color-scheme: dark) {
+  .hlist.hlist > li.card {
+    border-color: var(--line);
+  }
+}
 .hitem__open .bar-box {
   display: block;
   width: 100%;

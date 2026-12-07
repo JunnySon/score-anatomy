@@ -778,14 +778,16 @@ details > summary:active {
   white-space: nowrap;
 }
 /* 화면이 넉넉하면 남는 높이를 번호, 번호 자리, 칸이 나눠 가진다. 카드 안에 눈에 보이는 빈칸이 64px 를 넘지 않게 한다.
-   모두 화면 높이(안전 영역을 뺀 값)로만 정한다. 402px 는 위 띠, 진행 줄, 안내 줄, 키패드, 그리고 키패드 위 안내문이 떴을 때 더 필요한 높이다.
-   단답형은 숫자 키가 한 줄 더 있어 번호 자리를 72px 덜 가져간다(문항 유형이 바뀌는 순간은 누름 보호가 막는다).
-   번호의 아래 끝값이 4rem 이라 글자를 키운 기기에서는 주 숫자 크기 그대로다. */
+   번호 자리와 칸 높이는 화면 높이(안전 영역을 뺀 값)로만 정하고, 객관식과 단답형이 같아서 유형이 바뀌어도 칸이 움직이지 않는다.
+   474px 는 위 띠, 진행 줄, 안내 줄, 단답형 키패드, 그리고 키패드 위 안내문이 떴을 때 더 필요한 높이다.
+   글자를 키우면 안내문이 커지는 만큼(1rem 이 16px 보다 큰 몫의 12배) 칸을 낮춘다.
+   객관식은 키가 한 줄 적어 남는 높이를 카드 아랫여백과 안내 줄 위아래에 나눈다. 모두 칸 아래라서 칸은 그대로다. */
 @media (min-height: 701px) {
   .stage {
     --view: calc(100vh - env(safe-area-inset-top) - var(--safe-bottom));
     --view: calc(100dvh - env(safe-area-inset-top) - var(--safe-bottom));
-    --cell-h: clamp(48px, calc((var(--view) - 628px) / 2), 144px);
+    --big-text: calc((1rem - 16px) * 12);
+    --cell-h: clamp(48px, calc((var(--view) - 628px - var(--big-text)) / 2), 144px);
   }
   .stage .cell {
     min-height: var(--cell-h);
@@ -796,39 +798,39 @@ details > summary:active {
     font-weight: 800;
   }
   .stage .now {
-    min-height: calc(var(--view) - 402px - 2 * var(--cell-h));
+    min-height: calc(var(--view) - 474px - var(--big-text) - 2 * var(--cell-h));
   }
   .stage .now:not(:has(.entry)) {
-    padding-top: var(--s4);
-    padding-bottom: 0;
+    padding-top: var(--s2);
   }
   .stage .now .hero {
     font-size: clamp(4rem, 12vh, 96px);
     line-height: 1.1;
   }
-  .stage .now:has(.entry) {
-    min-height: calc(var(--view) - 474px - 2 * var(--cell-h));
-  }
   .stage .now:has(.entry) .hero {
     font-size: clamp(4rem, 9.5vh, 80px);
   }
+  .stage:not(:has(.entry)) .groups {
+    margin-bottom: 40px;
+  }
+  .stage + .hint {
+    margin-block: auto;
+    padding-top: var(--s2);
+  }
 }
-/* 낮은 화면(360x640)에서도 답 넣기가 스크롤 없이 들어오게 카드의 안쪽 여백을 줄인다. */
+/* 낮은 화면(360x640)에서도 답 넣기가 스크롤 없이 들어오게 카드의 안쪽 여백을 줄인다.
+   객관식은 키가 한 줄 적어 남는 높이를 카드 아랫여백과 안내 줄 위아래에 나눈다. 칸 높이와 자리는 두 유형이 같다. */
 @media (max-height: 700px) {
   .stage {
     margin-top: var(--s1);
     padding: var(--s2) var(--s3);
   }
-  .now {
-    padding: 0 var(--s2);
-  }
+  .now,
   .now:not(:has(.entry)) {
-    padding-top: var(--s1);
+    padding: var(--s1) var(--s2) 0;
   }
-  /* 객관식은 키가 한 줄 적어 아래가 남는다. 칸을 키우고, 남는 높이는 안내 줄 위아래로 나눠 64px 를 넘지 않게 한다.
-     키패드 위 안내문이 떠도 칸은 움직이지 않는다(안내 줄 자리만 줄어든다). */
-  .stage:not(:has(.entry)) .cell {
-    min-height: 64px;
+  .stage:not(:has(.entry)) .groups {
+    margin-bottom: 40px;
   }
   .stage + .hint {
     margin-block: auto;
@@ -874,6 +876,49 @@ details > summary:active {
 .entry--wide {
   margin-left: 0;
   width: 100%;
+}
+/* 글자를 키웠거나 폭이 좁으면(카드 안이 16rem 이하) 번호와 답 칸이 한 줄에 들게 번호를 줄이고 배지를 맨 위 오른쪽에 둔다.
+   두 유형이 같은 규칙이라 번호 자리 높이가 같다. */
+.stage {
+  container-type: inline-size;
+}
+@container (max-width: 16rem) {
+  .stage .now.now {
+    justify-content: flex-start;
+    padding-top: var(--s1);
+    padding-bottom: 0;
+  }
+  .stage .now.now .now__main {
+    align-items: flex-start;
+  }
+  /* 큰 글자에서는 안내문이 커져 덧댄 아랫여백을 두지 않는다. */
+  .stage .groups.groups {
+    margin-bottom: 0;
+  }
+  .stage .now.now .hero {
+    font-size: min(var(--fs-hero), 24cqw);
+    line-height: 1.1;
+  }
+  .stage .now.now .now__badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+  }
+  .stage .now.now .entry {
+    align-self: flex-end;
+    min-width: 0;
+    flex: 0 1 8rem;
+    padding: 0 var(--s2);
+  }
+}
+/* 지원 범위(360px) 아래의 좁은 폭에서도 칸이 48px 에 가깝게 카드 좌우 여백을 줄인다. */
+@media (max-width: 359px) {
+  .stage,
+  .review-card.review-card,
+  .card:has(> .grid5) {
+    padding-inline: var(--s1);
+  }
 }
 .groups {
   flex: none;
@@ -1307,7 +1352,12 @@ details > summary:active {
   width: 20px;
   height: 20px;
 }
-/* 막대 아래의 범례: 네 조각을 막대와 같은 무늬와 색으로 늘 모두 적는다(0점인 조각도 줄을 남긴다). 점수는 적지 않는다.
+/* 아래 고정 띠가 흰 면이라 띠 안의 안내문은 바탕색으로 상자를 보인다. */
+.dock .msg {
+  background: var(--bg);
+}
+
+/* 막대 아래의 범례: 표시 행이 없는 두 조각을 막대와 같은 무늬와 색으로 적는다(0점인 조각도 줄을 남긴다). 점수는 적지 않는다.
    점수는 막대의 설명 라벨과 아래 표시 행이 전한다. 화면 낭독기에서는 뺀다(막대의 설명 라벨이 값이 있는 조각을 읽어 주고, 표시 행과 문장이 나머지를 전한다). */
 .seg-legend {
   display: grid;

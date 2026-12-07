@@ -1,18 +1,18 @@
 {
   "name": "score-anatomy",
-  "commit": "b466fec72d55eabb2acbcd93836b760d055f3601",
+  "commit": "284289aa5e333bc5908cce7dba7a05f2916154a2",
   "dirty": false,
   "version": "0.3.7",
   "bridge": 1,
   "bridgeMax": 2,
   "files": {
     "app-test/index.html": {
-      "sha256": "9c28892d5eda33663a7d348377571a99d936daa7845083cf8f3519663c0c68b0",
-      "bytes": 424872
+      "sha256": "664433ec2e5c3c818183852c1990c913e011b1558e64a732df4e4e2248a80618",
+      "bytes": 425371
     },
     "app-release/index.html": {
-      "sha256": "b78d497e8e29099d2ba91787dd7a3d8f463c84e52ec1c749c10e79776a4d09f6",
-      "bytes": 396424
+      "sha256": "35361321ab415d3a18c8d891a4589871591f53c36886d05da512c0f59bbbae31",
+      "bytes": 396923
     }
   }
 }

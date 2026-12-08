@@ -213,6 +213,8 @@ a {
   align-items: center;
   gap: var(--s2);
   min-height: var(--touch);
+  /* 검산 노트: 제목 줄 아래 1px 선. 테두리 대신 안쪽 그림자로 그어 제목 줄 높이(48px)가 그대로다. */
+  box-shadow: inset 0 -1px 0 var(--line);
   padding-top: env(safe-area-inset-top);
   padding-left: max(var(--s1), env(safe-area-inset-left));
   padding-right: max(var(--s1), env(safe-area-inset-right));
@@ -559,10 +561,12 @@ details > summary:active {
 }
 
 /* 카드와 상자: 표면색(지시서 5장). 그 안의 안내문은 배경색으로 바꿔서 구분한다. 입력 칸은 표면색 그대로 두고 테두리로 구분한다. */
+/* 검산 노트: 카드는 그림자 없이 1px 선으로 가른다. 테두리 대신 안쪽 그림자로 그어 카드 안 기하(칩, 막대 자리)가 움직이지 않게 한다. */
 .card {
   border-radius: var(--r-card);
   padding: var(--s4);
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
   --under: var(--surface);
 }
 .card .msg,
@@ -1417,7 +1421,70 @@ details[open] > summary::after {
   margin-top: var(--s6);
 }
 
-/* 시작 화면: 이름 옆의 칸 그림, 쓰는 법 네 걸음 요약 */
+/* 시작 화면: 표지(검산 노트 시안의 cover), 이름 옆의 칸 그림, 쓰는 법 네 걸음 요약, 결과 미리보기 메모, 기록 안내 줄.
+   표지는 화면 폭 끝까지 닿는 옅은 보라 면이고 왼쪽에 세로 이중선이 있다. 무늬 바탕(background-image)은 쓰지 않는다
+   (e2e/audit.ts 가 무늬 위 글자를 대비를 잴 수 없는 글자로 본다). 높이를 늘리면 393x759 웹뷰에서 시작 화면이 스크롤된다. */
+.cover {
+  position: relative;
+  margin: calc(-1 * (var(--s6) + env(safe-area-inset-top))) calc(-1 * max(var(--gutter), env(safe-area-inset-right))) 0
+    calc(-1 * max(var(--gutter), env(safe-area-inset-left)));
+  padding: calc(var(--s3) + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) var(--s5)
+    calc(max(var(--gutter), env(safe-area-inset-left)) + 6px);
+  padding-bottom: var(--s4);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
+  --under: var(--accent-soft);
+}
+.cover::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(max(var(--gutter), env(safe-area-inset-left)) - 11px);
+  width: 3px;
+  border-left: 1px solid var(--outline);
+  border-right: 1px solid var(--line);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.cover__title {
+  margin-top: var(--s3);
+  font-size: var(--fs-num);
+  line-height: var(--lh-num);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.cover__lead {
+  margin-top: var(--s2);
+  font-size: var(--fs-sub);
+  line-height: var(--lh-sub);
+}
+/* 시작 화면의 구역: 위쪽 굵은 머리선(시안의 정의 목록 머리선) */
+.start-sec {
+  margin-top: var(--s4);
+  padding-top: var(--s3);
+  border-top: 1.5px solid var(--text);
+}
+.start-sec__title,
+.memo__title {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 700;
+}
+/* 왼쪽 선으로 묶은 메모(시안의 "채점한 뒤에는") */
+.memo {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--outline);
+}
+/* 시작 화면의 본문 아래 여백은 기본(24px)보다 좁게 둔다. 마지막 줄이 글자 한 줄이라 아래 띠와 붙어 보이지 않는다. */
+.body--start {
+  padding-bottom: var(--s4);
+}
+.lock-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .brand {
   display: flex;
   flex-wrap: wrap;
@@ -1455,6 +1522,8 @@ details[open] > summary::after {
   height: 56px;
   border-radius: var(--r-card);
   background: var(--surface);
+  /* 흰 칸이 옅은 종이 위에서 묻히지 않게 1px 선을 안쪽에 긋는다(크기는 그대로). */
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .steps4__label {
   font-size: var(--fs-cap);

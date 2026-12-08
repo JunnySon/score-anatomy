@@ -123,6 +123,8 @@ export const S = {
   },
 
   start: {
+    // 시작 화면 표지의 큰 제목(검산 노트 시안).
+    coverTitle: '오늘 본 시험을 채점해요.',
     lead: '모의고사 답을 넣으면 점수를 나눠 보고 먼저 고칠 것을 알려 드려요.',
     previewTitle: '결과 미리보기',
     previewSteps: (names: string[]) => `먼저 고칠 것: ${names.join(', ')}`,

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { BrandMark, STEP_GLYPHS } from '../components/glyphs';
+import { BrandMark, LockGlyph, STEP_GLYPHS } from '../components/glyphs';
 import { useHowTo } from '../components/HowTo';
 import { ScoreBar } from '../components/ScoreBar';
 import { Badge, Screen } from '../components/ui';
@@ -47,6 +47,7 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
   return (
     <Screen
       tabs="home"
+      bodyClass="body--start"
       // 넘겨받은 새 자료로 "이어서 보기"가 생기거나 없어지면 "예시 결과 보기"의 폭과 자리가 바뀐다. 학생이 누르지 않았어도 잠깐 막아
       // 바뀌기 전 자리를 누른 것이 다른 버튼에 닿지 않게 한다(별도 검토 2차 W7).
       shiftKey={resumeTo ? 'resume' : 'none'}
@@ -79,53 +80,70 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
         </>
       }
     >
-      <div className="brand">
-        <BrandMark />
-        <h1 className="title brand__name">{S.appName}</h1>
-        {/* 설정으로 가는 버튼(작업 지시서 8 고침 3의 1-5 1번). 이름 줄의 오른쪽 끝에 둔다. */}
-        <button type="button" className="btn btn--text brand__end" data-testid="start-settings" onClick={() => navigate(settingsPath('start'))}>
-          {S.settings.title}
-        </button>
+      {/* 표지(검산 노트 시안의 cover): 옅은 보라 면, 왼쪽 세로 이중선. 이름 줄과 큰 제목, 쓰임 한 줄을 담는다.
+          시안의 표지 그림과 사실 줄(문항 수, 만점)은 넣지 않았다. 시험을 고르기 전이라 시험마다 다른 사실을 적을 수 없고,
+          393x759 웹뷰에서 시작 화면이 스크롤 없이 들어가야 해서다. */}
+      <div className="cover">
+        <div className="brand">
+          <BrandMark />
+          <h1 className="title brand__name">{S.appName}</h1>
+          {/* 설정으로 가는 버튼(작업 지시서 8 고침 3의 1-5 1번). 이름 줄의 오른쪽 끝에 둔다. */}
+          <button type="button" className="btn btn--text brand__end" data-testid="start-settings" onClick={() => navigate(settingsPath('start'))}>
+            {S.settings.title}
+          </button>
+        </div>
+        <p className="cover__title">{S.start.coverTitle}</p>
+        <p className="cover__lead">{S.start.lead}</p>
       </div>
-      <p className="mt2">{S.start.lead}</p>
-      {/* 쓰는 법의 네 걸음 요약(작업 지시서 8 고침 3의 1-5). 누르는 곳이 아니라 차례를 보여 주는 그림과 이름이다. */}
-      {/* 목록 표시(점이나 번호)가 없는 목록을 WebKit 은 목록으로 알리지 않아서 role="list" 를 적는다. */}
-      <ol className="steps4 mt6" role="list" aria-label={S.guide.stepsLabel} data-testid="start-steps">
-        {S.guide.steps.map((name, i) => {
-          const Glyph = STEP_GLYPHS[i]!;
-          return (
-            <li key={name} className="steps4__item">
-              <span className="steps4__tile">
-                <Glyph />
-              </span>
-              <span className="steps4__label">{name}</span>
-            </li>
-          );
-        })}
-      </ol>
-      {/* 쓰는 법을 여는 버튼. 네 걸음 목록 밖에 둔다(목록 안에는 누르는 것이 없다). */}
-      <div className="steps4__more">
-        <button type="button" className="btn btn--text" data-testid="start-howto" onClick={howTo.open}>
-          {S.guide.open}
-        </button>
-      </div>
+      {/* 쓰는 법의 네 걸음 요약(작업 지시서 8 고침 3의 1-5). 누르는 곳이 아니라 차례를 보여 주는 그림과 이름이다.
+          위쪽에 굵은 구역 머리선을 둔다(검산 노트의 정의 목록 머리선). */}
+      <section className="start-sec" aria-labelledby="start-steps-title">
+        <h2 className="start-sec__title" id="start-steps-title">
+          {S.guide.stepsLabel}
+        </h2>
+        {/* 목록 표시(점이나 번호)가 없는 목록을 WebKit 은 목록으로 알리지 않아서 role="list" 를 적는다. */}
+        <ol className="steps4 mt2" role="list" aria-label={S.guide.stepsLabel} data-testid="start-steps">
+          {S.guide.steps.map((name, i) => {
+            const Glyph = STEP_GLYPHS[i]!;
+            return (
+              <li key={name} className="steps4__item">
+                <span className="steps4__tile">
+                  <Glyph />
+                </span>
+                <span className="steps4__label">{name}</span>
+              </li>
+            );
+          })}
+        </ol>
+        {/* 쓰는 법을 여는 버튼. 네 걸음 목록 밖에 둔다(목록 안에는 누르는 것이 없다). */}
+        <div className="steps4__more">
+          <button type="button" className="btn btn--text" data-testid="start-howto" onClick={howTo.open}>
+            {S.guide.open}
+          </button>
+        </div>
+      </section>
+      {/* 결과 미리보기: 시안의 "채점한 뒤에는" 메모처럼 카드 대신 왼쪽 선으로 묶는다. */}
       {preview ? (
-        <section className="card mt6" aria-labelledby="preview-title" data-testid="preview">
+        <section className="memo mt3" aria-labelledby="preview-title" data-testid="preview">
           <div className="inline">
-            <h2 className="title" id="preview-title">
+            <h2 className="memo__title" id="preview-title">
               {S.start.previewTitle}
             </h2>
             <Badge>{S.common.sample}</Badge>
           </div>
-          <p className="num fig mt2">{S.common.points(preview.an.actual)}</p>
+          <p className="num fig">{S.common.points(preview.an.actual)}</p>
           <p className="sub">{S.common.correctOf(preview.an.itemCount, preview.an.correctCount)}</p>
-          <div className="mt3">
+          <div className="mt2">
             <ScoreBar an={preview.an} mini />
           </div>
-          <p className="sub mt3">{preview.stepsLine}</p>
+          <p className="sub mt2">{preview.stepsLine}</p>
         </section>
       ) : null}
-      <p className="cap mt4">{platform.appText?.privacy ?? S.start.privacy}</p>
+      {/* 시안 아래 띠의 잠금 안내 자리. 기록이 이 기기에만 남는다는 안내에 자물쇠 그림을 붙인다. */}
+      <p className="cap lock-line mt3">
+        <LockGlyph />
+        <span>{platform.appText?.privacy ?? S.start.privacy}</span>
+      </p>
     </Screen>
   );
 }

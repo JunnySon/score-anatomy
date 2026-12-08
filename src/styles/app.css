@@ -839,11 +839,14 @@ details > summary:active {
   font-weight: 400;
   padding: 3px 0;
 }
-/* 지금 칸: 포인트색 윤곽에 옅은 면을 더한다. */
+/* 지금 칸: 포인트색 2px 안쪽 윤곽에 옅은 면을 더하고, 번호도 포인트색으로 쓴다(검산 노트). */
 .cell[aria-current='true'] {
   border: 2px solid var(--accent);
   padding: 1px;
   background: var(--accent-soft);
+}
+.cell[aria-current='true'] .cell__no {
+  color: var(--accent);
 }
 .cell[aria-current='true']:active {
   background: var(--line);
@@ -894,14 +897,20 @@ details > summary:active {
   margin-top: var(--s2);
 }
 
-/* 키패드 */
+/* 키패드. 아래 띠의 판은 검산 노트처럼 옅은 보라 면(--accent-soft)이고, 키는 흰 표면에 1px 윤곽, 4px 모서리다.
+   판 위의 테두리는 옅은 보라 위에서도 3:1 을 지키는 --pad-outline 으로 바꾼다(판 안 키, 안내 판의 버튼과 안내문 띠).
+   판의 바탕은 화면 맨 아래 화소까지 이어진다(.dock:has(> .pad:last-child), iOS WebFixScreenTests 의 판 아래 색). 키 크기와 자리는 그대로다. */
 .pad {
   flex: none;
   display: grid;
   gap: var(--s2);
   padding: var(--s2) max(var(--gutter), env(safe-area-inset-right)) var(--s2) max(var(--gutter), env(safe-area-inset-left));
   border-top: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--accent-soft);
+}
+.pad:not(.pad--sheet),
+.pad-msg {
+  --outline: var(--pad-outline);
 }
 .pad--sheet {
   border-top: 0;
@@ -911,7 +920,7 @@ details > summary:active {
 .pad-msg {
   padding: var(--s2) max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
   border-top: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--accent-soft);
 }
 .pad-msg .msg {
   background: var(--bg);
@@ -943,8 +952,8 @@ details > summary:active {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--outline);
-  border-radius: var(--r-btn);
-  background: var(--bg);
+  border-radius: var(--r-chip);
+  background: var(--surface);
   font-weight: 600;
   transition:
     background-color var(--t),

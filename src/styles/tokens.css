@@ -27,6 +27,10 @@
   --primary-bg: #5944AB;
   --primary-fg: #FFFFFF;
   --primary-line: #5944AB;
+  /* 눌림 색. 밝은 화면은 바탕(--bg)과 표면(--surface)이 거의 같은 색이라, 그중 하나를 눌림 색으로 쓰면 눌러도 색이 바뀌지 않는다.
+     그래서 바탕 위 요소(--press-bg)와 표면 위 요소(--press-surface)의 눌림 색을 따로 두고, 둘과 갈리는지 check-contrast.mjs 가 잰다. */
+  --press-bg: #EEEBF7;
+  --press-surface: #EEEBF7;
 
   /* 점수 해부 네 조각의 색. 무늬(채움, 빗금, 윤곽만, 점선 윤곽)는 그대로 두고 색을 더한다.
      포인트색과 같은 값을 쓰지 않는다(진한 색 면적 검사는 포인트색 면적을 잰다). */
@@ -112,6 +116,8 @@
     --primary-bg: #332E48;
     --primary-fg: #E4E1F0;
     --primary-line: #9992AB;
+    --press-bg: #24212F;
+    --press-surface: #1B1924;
 
     --seg-plain: #E4E1F0;
     --seg-guess: #E4E1F0;

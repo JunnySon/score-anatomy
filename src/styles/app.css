@@ -250,7 +250,7 @@ a {
   transition: background-color var(--t);
 }
 .icon-btn:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 
 .body {
@@ -403,7 +403,7 @@ a {
   background: var(--accent);
 }
 .tab:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 
 /* 버튼 */
@@ -458,7 +458,7 @@ details > summary:active {
   color: var(--text);
 }
 .btn--secondary:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 /* 눌린 보조 버튼: 표면색 상자, 카드, 키패드 위 안내 판 안에서는 바탕(표면색)과 같아지지 않게 경계선 색으로 바뀐다(칩, 고르는 줄, 추정 배지와 같은 규칙). */
 .box .btn--secondary:active,
@@ -475,7 +475,7 @@ details > summary:active {
   font-weight: 400;
 }
 .btn--text:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .btn--block {
   width: 100%;
@@ -533,7 +533,7 @@ details > summary:active {
   transition: background-color var(--t);
 }
 .badge-btn:active .badge {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .box .badge-btn:active .badge,
 .card .badge-btn:active .badge {
@@ -569,9 +569,11 @@ details > summary:active {
   box-shadow: inset 0 0 0 1px var(--line);
   --under: var(--surface);
 }
-.card .msg,
-.card .btn--text:active {
+.card .msg {
   background: var(--bg);
+}
+.card .btn--text:active {
+  background: var(--press-surface);
 }
 .box {
   border-radius: var(--r-card);
@@ -597,11 +599,11 @@ details > summary:active {
   margin-bottom: var(--s4);
 }
 .notice .btn--text:active {
-  background: var(--bg);
+  background: var(--press-surface);
 }
 /* 시험 선택 화면의 받은 시험 자료 안내(작업 지시서 3의 5-4): 정정 알림과 같은 중립 안내 모양이다. 안의 글자 버튼은 누를 때 배경색으로 구분한다. */
 .remote-notice .btn--text:active {
-  background: var(--bg);
+  background: var(--press-surface);
 }
 /* 쓸 수 없는 동안(aria-disabled)의 글자 버튼은 잠긴 키처럼 눌림 색을 보이지 않는다(받은 자료 안내의 "새로 확인"이 응답을 기다리는 동안).
    상자, 카드, 안내 안의 글자 버튼 눌림 색과 겨루므로 그 규칙들보다 뒤에 둔다. */
@@ -635,9 +637,9 @@ details > summary:active {
   padding: calc(var(--s2) - 1px) calc(var(--s3) - 1px);
   font-weight: 600;
 }
-/* 눌린 고르는 줄: 배경색인 곳에서는 표면색, 표면색 상자와 카드 안에서는 경계선 색으로 바뀐다. */
+/* 눌린 고르는 줄: 배경색인 곳에서는 눌림 색(--press-bg), 표면색 상자와 카드 안에서는 경계선 색으로 바뀐다. */
 .opt:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .box .opt:active,
 .card .opt:active {
@@ -723,9 +725,9 @@ details > summary:active {
 .chip[aria-checked='true'] .chip__check {
   display: inline-flex;
 }
-/* 눌린 칩: 바탕이 배경색인 곳에서는 표면색, 표면색 상자(등급컷 상자) 안에서는 경계선 색으로 바뀐다. */
+/* 눌린 칩: 바탕이 배경색인 곳에서는 눌림 색(--press-bg), 표면색 상자(등급컷 상자) 안에서는 경계선 색으로 바뀐다. */
 .chip:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .box .chip:active,
 .card .chip:active {
@@ -1362,13 +1364,13 @@ details > summary {
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--t);
 }
-/* 눌린 펼침 설명: 글자 버튼과 같이 배경색인 곳에서는 표면색, 표면색 상자와 카드 안에서는 배경색으로 바뀐다. */
+/* 눌린 펼침 설명: 글자 버튼과 같이 배경색인 곳에서는 --press-bg, 표면색 상자와 카드 안에서는 --press-surface 로 바뀐다. */
 details > summary:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .box details > summary:active,
 .card details > summary:active {
-  background: var(--bg);
+  background: var(--press-surface);
 }
 details > summary::-webkit-details-marker {
   display: none;
@@ -1681,10 +1683,10 @@ details[open] > summary::after {
   border-radius: var(--r-btn);
   transition: background-color var(--t);
 }
-/* 눌린 기록 줄: 배경색 위라 표면색으로 바뀐다(누르는 순간 바로, 손을 떼면 --t 동안 돌아감).
+/* 눌린 기록 줄: 배경색 위라 눌림 색(--press-bg)으로 바뀐다(누르는 순간 바로, 손을 떼면 --t 동안 돌아감).
    시험을 찾지 못한 기록 자리(div.hitem__open)는 누를 수 없어서 버튼에만 건다. */
 button.hitem__open:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 
 /* 움직임 줄이기 설정을 따른다 */
@@ -1712,6 +1714,13 @@ button.hitem__open:active {
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   font-weight: 700;
+}
+/* 과외의 단원 묶음 이름(틀린 문항을 단원별로 묶고 단원마다 다시 풀기 버튼을 둔다). */
+.tunit__name {
+  font-size: var(--fs-sub);
+  line-height: var(--lh-sub);
+  font-weight: 600;
+  color: var(--text);
 }
 /* 틀린 문항 번호 칸. 번호만 적고 누르는 곳이 아니다. */
 .nos {

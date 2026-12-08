@@ -419,8 +419,9 @@ details > summary:active {
 .btn--primary {
   min-height: var(--main-h);
   width: 100%;
-  background: var(--accent);
-  color: var(--on-accent);
+  border: 1px solid var(--primary-line);
+  background: var(--primary-bg);
+  color: var(--primary-fg);
 }
 .btn--primary:active {
   filter: brightness(0.92);
@@ -1299,7 +1300,8 @@ details[open] > summary::after {
   max-height: 92%;
   overflow-y: auto;
   background: var(--bg);
-  border-top: 1px solid var(--line);
+  /* 검산 노트: 둥근 모서리 대신 위쪽 2px 포인트색 선(tokens.css 의 --r-sheet 0px). */
+  border-top: 2px solid var(--accent);
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   /* 바텀시트는 떠 있는 면이라 위쪽으로 옅은 그림자를 드리운다(아래 고정 띠와 같은 값). */
   box-shadow: var(--shadow-float);

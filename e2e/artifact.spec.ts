@@ -86,18 +86,18 @@ test('아티팩트용 파일: 보는 사람이 고른 테마(data-theme)를 기�
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto(wrapped('dark'));
   await page.locator('.app').first().waitFor();
-  expect(await bg()).toBe('rgb(17, 19, 21)');
-  expect(await text()).toBe('rgb(236, 238, 241)');
+  expect(await bg()).toBe('rgb(27, 25, 36)');
+  expect(await text()).toBe('rgb(228, 225, 240)');
   // 기기는 어두운 화면인데 테마를 밝게 고른 경우
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(wrapped('light'));
   await page.locator('.app').first().waitFor();
-  expect(await bg()).toBe('rgb(255, 255, 255)');
-  expect(await text()).toBe('rgb(23, 25, 28)');
+  expect(await bg()).toBe('rgb(252, 251, 255)');
+  expect(await text()).toBe('rgb(36, 32, 57)');
   // 테마를 고르지 않으면 기기 설정을 따른다
   await page.goto(wrapped(null));
   await page.locator('.app').first().waitFor();
-  expect(await bg()).toBe('rgb(17, 19, 21)');
+  expect(await bg()).toBe('rgb(27, 25, 36)');
   await page.emulateMedia({ colorScheme: 'light' });
-  expect(await bg()).toBe('rgb(255, 255, 255)');
+  expect(await bg()).toBe('rgb(252, 251, 255)');
 });

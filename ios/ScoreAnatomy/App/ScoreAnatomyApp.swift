@@ -95,10 +95,10 @@ enum ShellText {
 
 /// 디자인 토큰(docs/작업지시서.md 5장)의 색. 밝은 화면, 어두운 화면 순.
 enum Palette {
-    /// 배경 #FFFFFF, #111315
-    static let background = dynamic(light: 0xFFFFFF, dark: 0x111315)
-    /// 본문 글자 #17191C, #ECEEF1
-    static let text = dynamic(light: 0x17191C, dark: 0xECEEF1)
+    /// 배경 #FCFBFF, #1B1924
+    static let background = dynamic(light: 0xFCFBFF, dark: 0x1B1924)
+    /// 본문 글자 #242039, #E4E1F0
+    static let text = dynamic(light: 0x242039, dark: 0xE4E1F0)
 
     private static func dynamic(light: Int, dark: Int) -> UIColor {
         UIColor { traits in

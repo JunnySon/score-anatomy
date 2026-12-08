@@ -89,10 +89,37 @@ export const S = {
     tapDiscarded: '화면이 막 바뀌어서 방금 누른 것은 받지 않았어요.',
   },
 
+  // 아래 탭 다섯 개(사용자 결정 2026-12-08). 분석 탭은 기록 화면으로 간다.
   tabs: {
     label: '화면 이동',
-    current: '이번 시험',
-    history: '기록',
+    home: '홈',
+    analysis: '분석',
+    tutor: '과외',
+    community: '커뮤니티',
+    settings: '설정',
+  },
+
+  // 과외 탭(#/tutor). 서버 없이 이 기기의 기록만 쓴다. 문항 번호만 보여 주고 정답은 보여 주지 않는다.
+  tutor: {
+    title: '과외',
+    retryTitle: '틀린 문항 다시 풀기',
+    retryList: '틀린 문항 번호',
+    retryNo: (no: number) => `${no}번`,
+    retryBtn: '다시 풀기',
+    retryEmpty: '채점한 시험이 있으면 틀린 문항이 여기 모여요.',
+    retryNone: '이번 시험에는 틀린 문항이 없어요.',
+    retryHome: '홈으로',
+    teacherTitle: '선생님 찾기',
+    pending: '준비 중',
+    teacherBody: '보호자 동의를 받은 뒤에만 열 거예요. 지금은 쓸 수 없어요.',
+  },
+
+  // 커뮤니티 탭(#/community). 아직 열지 않았다. 게시글 예시를 지어내지 않고 글쓰기 버튼도 두지 않는다.
+  community: {
+    title: '커뮤니티',
+    rule: '점수, 등급, 성적표 사진은 올릴 수 없는 풀이 질문 게시판이에요.',
+    pending: '준비 중',
+    emptyBody: '아직 열지 않았어요. 신고, 차단, 걸러 내기를 먼저 갖춘 뒤에 열어요.',
   },
 
   start: {

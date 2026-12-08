@@ -114,7 +114,7 @@ export function Steps({ h, grade }: { h: SessionHandle; grade: Grade }) {
   return (
     <Screen
       top={<TopBar back={h.path('/anatomy')} title={S.steps.top} />}
-      tabs="current"
+      tabs="analysis"
       // 넘겨받은 새 판으로 계단 카드가 바뀌면 카드의 자리가 옮겨 간다. 그때는 마지막 누름과 상관없이 잠깐 막는다(별도 검토 A3).
       shiftKey={examShiftKey(h.exam)}
     >

@@ -3,12 +3,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Routes } from '../App';
 import { TabBar, type TabName } from '../components/ui';
 import { findExam } from '../exams';
+import { typesReadyOf } from '../exams/validate';
 import { exampleAnswers } from '../logic/example';
 import { gradeExam } from '../logic/scoring';
+import { rankTypes } from '../logic/steps';
 import { parseHash } from '../router';
 import { newSession } from '../state/session';
 import { defaultData, store } from '../state/store';
 import { S } from '../strings';
+import { GradedWrong } from './Tutor';
 import type { Answers, Exam, Session } from '../types';
 
 // 아래 탭 다섯 개와 새 탭 화면 둘(과외, 커뮤니티, 사용자 결정 2026-12-08)을 글자로 그려서(서버 렌더링) 확인한다.
@@ -109,18 +112,47 @@ describe('과외 화면', () => {
     expect(html).not.toContain('data-testid="tutor-wrong"');
   });
 
-  it('채점한 지금 기록이면 틀린 문항 번호만 차례로 보여 주고 정답과 넣은 답은 적지 않는다', () => {
+  it('채점한 지금 기록이면 틀린 문항 번호만 단원별로 보여 주고 정답과 넣은 답은 적지 않는다', () => {
     const s = seed({ gradedAt: NOW, firstGradedAt: NOW });
     const grade = gradeExam(examA, s);
     const wrong = grade.wrong.map((it) => it.no);
     expect(wrong.length).toBeGreaterThan(0);
+    expect(typesReadyOf(examA)).toBe(true);
     const html = routeHtml('/tutor');
+    // 단원 묶음은 계단 차례(rankTypes)이고, 틀린 문항이 있는 단원만 나온다. 모든 틀린 문항이 한 번씩 나온다.
+    const units = rankTypes(examA, grade).filter((u) => u.wrongItems.length > 0);
+    expect(units.length).toBeGreaterThan(1);
+    const groups = [...html.matchAll(/<div class="tunit mt3" data-testid="tutor-unit" data-type="([^"]*)">(.*?)<\/div>/g)];
+    expect(groups.map((m) => m[1])).toEqual(units.map((u) => u.typeId));
     const cells = [...html.matchAll(/<li class="nos__cell">([^<]*)<\/li>/g)].map((m) => m[1]);
-    expect(cells).toEqual(wrong.map((no) => `${no}번`));
-    expect(html).toContain(`data-testid="tutor-retry">${S.tutor.retryBtn}</button>`);
+    expect([...cells].sort()).toEqual(wrong.map((no) => `${no}번`).sort());
+    expect(cells).toHaveLength(wrong.length);
+    for (const [i, u] of units.entries()) {
+      const g = groups[i]![2]!;
+      expect(g).toContain(`<h3 class="tunit__name">${u.name}</h3>`);
+      // 묶음 안의 번호는 그 단원의 틀린 문항이고, 버튼은 그 단원의 다시 풀기 주소로 간다(목록과 버튼이 같은 단원을 가리킨다).
+      const unitCells = [...g.matchAll(/<li class="nos__cell">([^<]*)<\/li>/g)].map((m) => m[1]);
+      expect(unitCells).toEqual(u.wrongItems.map((it) => it.no).sort((a, b) => a - b).map((no) => `${no}번`));
+      expect(g).toContain(`data-testid="tutor-retry" data-type="${u.typeId}">${S.tutor.retryUnitBtn(u.name)}</button>`);
+      // 다시 풀기 화면이 함께 푸는 찍어서 맞힌 문항은 미리 적는다.
+      if (u.guessCorrectItems.length > 0) expect(g).toContain(S.tutor.retryGuess(u.guessCorrectItems.map((it) => it.no).sort((a, b) => a - b)));
+    }
     const t = text(html);
     expect(t).not.toContain('정답');
     expect(t).not.toMatch(/\d+점/);
+  });
+
+  it('유형 분류 전의 판이면 틀린 문항 번호를 한 목록으로만 보여 주고 다시 풀기 버튼은 두지 않는다', () => {
+    // 유형 분류 전(typesReady false)에는 다시 풀기 주소가 계단 자리로 돌아가서(App.tsx) 단원별 버튼을 둘 곳이 없다.
+    const exam: Exam = { ...examA, typesReady: false, types: { t00: { name: '분류 중' } }, items: examA.items.map((it) => ({ ...it, typeId: 't00' })) };
+    const session = seed({ gradedAt: NOW, firstGradedAt: NOW });
+    const wrong = gradeExam(exam, session).wrong.map((it) => it.no);
+    const html = renderToStaticMarkup(<GradedWrong h={{ isDemo: false, session, exam, update: () => {}, path: (p) => p }} />);
+    const cells = [...html.matchAll(/<li class="nos__cell">([^<]*)<\/li>/g)].map((m) => m[1]);
+    expect(cells).toEqual(wrong.map((no) => `${no}번`));
+    expect(html).toContain(S.tutor.retryTypesPending);
+    expect(html).not.toContain('data-testid="tutor-unit"');
+    expect(html).not.toContain('data-testid="tutor-retry"');
   });
 
   it('채점한 기록에 틀린 문항이 없으면 그렇다고만 적고 다시 풀기 버튼은 없다', () => {

@@ -105,7 +105,13 @@ export const S = {
     retryTitle: '틀린 문항 다시 풀기',
     retryList: '틀린 문항 번호',
     retryNo: (no: number) => `${no}번`,
-    retryBtn: '다시 풀기',
+    // 단원(유형)마다 그 단원의 틀린 문항과 그 단원 다시 풀기 버튼을 둔다. 다시 풀기 화면(#/retry/단원)은 단원 하나씩 풀기 때문이다.
+    retryUnitList: (name: string) => `${name} 틀린 문항 번호`,
+    retryUnitBtn: (name: string) => `${name} 다시 풀기`,
+    // 다시 풀기 화면은 찍었다고 표시하고 맞힌 문항도 함께 푼다(계단의 다시 볼 문항). 목록에 없는 번호가 나와도 놀라지 않게 미리 적는다.
+    retryGuess: (nos: number[]) => `찍어서 맞힌 ${nos.map((no) => `${no}번`).join(', ')}도 함께 풀어요.`,
+    // 유형 분류 전(typesReady false)에는 단원이 없어서 다시 풀기 화면을 열 수 없다(App.tsx 가 계단 자리로 돌려보낸다).
+    retryTypesPending: '단원 나누기가 끝나면 단원별로 다시 풀 수 있어요.',
     retryEmpty: '채점한 시험이 있으면 틀린 문항이 여기 모여요.',
     retryNone: '이번 시험에는 틀린 문항이 없어요.',
     retryHome: '홈으로',

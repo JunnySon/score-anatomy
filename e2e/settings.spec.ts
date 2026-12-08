@@ -7,7 +7,7 @@ import { addMetric, expect, expectHash, openApp, ROOT, seedStore, settle, test }
 import { sessionRecord, storeOf } from './remoteData';
 
 // 설정 화면과 쓰는 법 바텀시트(작업 지시서 8 고침 3의 1-5 2번, 3번)의 흐름, 초점, 화면 검사, 캡처, 가로 넘침.
-// 화면 검사는 모든 화면 검사(e2e/screens.spec.ts)와 같은 기준(e2e/audit.ts)이다. 그 코스의 캡처 수(79장)는 그대로 두고,
+// 화면 검사는 모든 화면 검사(e2e/screens.spec.ts)와 같은 기준(e2e/audit.ts)이다. 그 코스의 캡처 수(81장)는 그대로 두고,
 // 이 화면들의 캡처는 docs/screens/settings 아래에 따로 남긴다.
 // 앱용 묶음 안의 설정 화면(앱 문구, 받은 시험 자료, 앱 버전, 다리로 저장하는 모두 지우기)은 e2e/settings-bundle.spec.ts 가 본다.
 // 가로 넘침 기록은 kind 'overflow-settings' 로 남긴다. verify 3번의 가로 넘침 수(일반 빌드 화면 17개와 앱 묶음 화면 6개)에 섞이지 않게 하려는 것이고,
@@ -47,12 +47,13 @@ const storedText = (page: Page) => page.evaluate(() => window.localStorage.getIt
 const sheet = (page: Page) => page.getByRole('dialog', { name: S.guide.title, exact: true });
 
 test.describe('설정 화면', () => {
-  test('시작 화면에서 들어가면 시작 화면으로, 기록 화면에서 들어가면 기록 화면으로 돌아오고 지금 탭도 들어온 곳이다', async ({ page }) => {
+  test('시작 화면에서 들어가면 시작 화면으로, 기록 화면에서 들어가면 기록 화면으로 돌아오고 지금 탭은 늘 설정 탭이다', async ({ page }) => {
     await openApp(page, '/');
     await page.getByTestId('start-settings').click();
     await expectHash(page, '/settings');
     await expect(page.getByRole('heading', { level: 1, name: S.settings.title, exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: S.tabs.current, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('link', { name: S.tabs.settings, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('a.tab[aria-current="page"]')).toHaveCount(1);
     await page.getByRole('button', { name: S.common.back, exact: true }).click();
     await expectHash(page, '/');
 
@@ -60,9 +61,17 @@ test.describe('설정 화면', () => {
     await page.getByTestId('history-settings').click();
     await expectHash(page, '/settings');
     expect(await page.evaluate(() => window.location.hash)).toBe('#/settings?from=history');
-    await expect(page.getByRole('link', { name: S.tabs.history, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('link', { name: S.tabs.settings, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('a.tab[aria-current="page"]')).toHaveCount(1);
     await page.getByRole('button', { name: S.common.back, exact: true }).click();
     await expectHash(page, '/history');
+
+    // 아래 탭의 설정으로 들어가면 뒤로 가기는 시작 화면이다.
+    await page.getByRole('link', { name: S.tabs.settings, exact: true }).click();
+    await expectHash(page, '/settings');
+    expect(await page.evaluate(() => window.location.hash)).toBe('#/settings');
+    await page.getByRole('button', { name: S.common.back, exact: true }).click();
+    await expectHash(page, '/');
   });
 
   test('기록 모두 지우기: 지우는 대상과 수를 적은 확인을 거치고, 그만두면 그대로, 지우면 시험 기록만 비운다', async ({ page }) => {

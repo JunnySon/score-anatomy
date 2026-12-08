@@ -200,7 +200,7 @@ final class CaptureTests: XCTestCase {
         toTop(handle)
         shot(handle, "08-계단", theme)
 
-        handle.web.links.matching(handle.exact("기록")).firstMatch.tap()
+        handle.web.links.matching(handle.exact("분석")).firstMatch.tap()
         handle.waitForRoute("/history")
         toTop(handle)
         shot(handle, "09-기록", theme)

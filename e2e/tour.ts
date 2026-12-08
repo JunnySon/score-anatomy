@@ -145,7 +145,7 @@ export async function tour(page: Page, browser: Browser, run: TourRun): Promise<
   // (1) 시작, (11) 기록 빈 상태, (12) 테스트 진행자용 처음
   await openApp(page, '/?input=keypad');
   await stop('시작');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expectHash(page, '/history');
   await stop('기록-빈상태');
   await page.getByTestId('tester-link').click();
@@ -356,13 +356,23 @@ export async function tour(page: Page, browser: Browser, run: TourRun): Promise<
   await expectHash(page, '/steps');
 
   // (11) 기록
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expectHash(page, '/history');
   await stop('기록');
   await page.getByTestId('history-remove').click();
   await stop('기록-삭제확인');
   await page.getByRole('button', { name: '그만두기' }).click();
   await expect(page.getByTestId('history-item')).toHaveCount(1);
+
+  // 아래 탭의 과외(채점한 지금 기록의 틀린 문항 번호만, 정답 없음)와 커뮤니티(아직 열지 않은 안내)
+  await page.getByRole('link', { name: '과외', exact: true }).click();
+  await expectHash(page, '/tutor');
+  await expect(page.getByTestId('tutor-wrong')).toBeVisible();
+  await stop('과외');
+  await noLeak('과외, 틀린 문항 번호');
+  await page.getByRole('link', { name: '커뮤니티', exact: true }).click();
+  await expectHash(page, '/community');
+  await stop('커뮤니티');
 
   // (1) 시작: 지난 기록이 있으면 이어서 보기
   await openApp(page, '/');
@@ -633,7 +643,7 @@ export async function tour(page: Page, browser: Browser, run: TourRun): Promise<
     // 껍데기가 자료를 아직 넘겨주지 못한 채(remote 칸 없음) 같은 기록으로 다시 연 앱: 기록을 지우지 않고 안내를 보여 준다.
     const again = await appPage();
     await openBundle(again, 'app-test', { bridge: 2, store });
-    await again.getByRole('link', { name: S.tabs.history, exact: true }).click();
+    await again.getByRole('link', { name: S.tabs.analysis, exact: true }).click();
     await expectHash(again, '/history');
     await expect(again.getByTestId('history-missing')).toHaveText(S.missingExam.body);
     await shoot(again, '앱-기록-시험자료없음');

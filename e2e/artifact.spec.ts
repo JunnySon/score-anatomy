@@ -59,10 +59,10 @@ test('아티팩트용 파일: 뼈대 안에서 열리고, 주소를 건드리지
   await page.getByTestId('grade-2').click();
   await expect(page.getByTestId('cut-actual')).toHaveText('실제 78점 기준 3~7점 남았어요');
   await checkScreen(page, '아티팩트 예시 결과', 'artifact');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expect(page.getByRole('heading', { name: '기록' })).toBeVisible();
   expect(await page.evaluate(() => window.location.hash)).toBe('');
-  await page.getByRole('link', { name: '이번 시험', exact: true }).click();
+  await page.getByRole('link', { name: '홈', exact: true }).click();
   await page.getByRole('button', { name: '시험 고르기' }).click();
   await page.getByTestId('exam-sample-a').click();
   await page.getByTestId('graded-not_yet').click();

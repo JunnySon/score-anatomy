@@ -409,7 +409,7 @@ test('저장이 안 되는 브라우저에서도 화면은 동작한다', async 
   await page.getByRole('button', { name: '맞아요, 다음으로' }).click();
   await page.getByRole('button', { name: '없어요, 채점하기' }).click();
   await expect(page.getByTestId('score')).toHaveText('78점');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expect(page.getByText('이 브라우저에서는 기록을 저장하지 못했어요. 화면은 그대로 쓸 수 있어요.')).toBeVisible();
   await expect(page.getByTestId('history-item')).toContainText('78점');
 });

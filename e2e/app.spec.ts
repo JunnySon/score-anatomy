@@ -92,7 +92,7 @@ for (const bundle of BUNDLES) {
     const copies = (await bridgeLog(page)).filter(([n]) => n === 'saCopy');
     expect(copies).toEqual([['saCopy', '예시 좌표 12번\n예시 좌표 20번']]);
     // 기록 화면 아래의 앱 문구.
-    await page.getByRole('link', { name: '기록', exact: true }).click();
+    await page.getByRole('link', { name: '분석', exact: true }).click();
     await expect(page.getByTestId('history-item')).toContainText('78점');
     await expect(page.getByText(S_APP.historyNote)).toBeVisible();
     // 저장은 saStore 로만 하고 localStorage 는 비어 있다. 묶음 파일 말고는 아무것도 읽지 않는다.
@@ -145,13 +145,13 @@ for (const bundle of BUNDLES) {
       const fresh = JSON.parse(msgs[1]!.json!);
       expect(fresh.archiveNotice).toBe(true);
       expect(fresh.sessions).toEqual([]);
-      await page.getByRole('link', { name: '기록', exact: true }).click();
+      await page.getByRole('link', { name: '분석', exact: true }).click();
       await expect(page.getByText(S_APP.archived)).toBeVisible();
       await expect(page.getByTestId('history-empty')).toBeVisible();
       // 기록 화면이 안내를 보여 준 뒤에는 기록에서 표시를 지운다(다음에는 보이지 않는다).
       await expect.poll(async () => (await lastSave(page))?.archiveNotice).toBeUndefined();
       // 새로 넣으면 그때부터 저장한다. archive 는 한 번뿐이다.
-      await page.getByRole('link', { name: '이번 시험' }).click();
+      await page.getByRole('link', { name: '홈', exact: true }).click();
       await page.getByRole('button', { name: '시험 고르기' }).click();
       await chooseExam(page, 'sample-a');
       await tapKey(page, 3);
@@ -170,7 +170,7 @@ for (const bundle of BUNDLES) {
     const again = await context.newPage();
     await openBundle(again, bundle, { store: fresh });
     expect((await storeMessages(again)).some((m) => m.op === 'archive')).toBe(false);
-    await again.getByRole('link', { name: '기록', exact: true }).click();
+    await again.getByRole('link', { name: '분석', exact: true }).click();
     await expect(again.getByText(S_APP.archived)).toBeVisible();
     await expect.poll(async () => (await lastSave(again))?.archiveNotice).toBeUndefined();
   });
@@ -179,14 +179,14 @@ for (const bundle of BUNDLES) {
     const exam = loadExam('a');
     await openBundle(page, bundle);
     // 기록 화면을 연 채로 알림이 오면 바로 바뀐다.
-    await page.getByRole('link', { name: '기록', exact: true }).click();
+    await page.getByRole('link', { name: '분석', exact: true }).click();
     await expect(page.getByTestId('history-storage-failed')).toHaveCount(0);
     await sendFromApp(page, { type: 'storeFailed' });
     await expect(page.getByTestId('history-storage-failed')).toHaveText(S_APP.storageFailed);
     await expect(page.getByTestId('store-notice')).toHaveText(S_APP.storageFailed);
     await expect(page.getByText(S.history.storageFailed)).toHaveCount(0);
     // 화면은 그대로 쓸 수 있다. 다음 저장을 보내면 안내를 내리고, 다시 실패해도 지금 화면의 알림은 이 실행에서 한 번뿐이다.
-    await page.getByRole('link', { name: '이번 시험' }).click();
+    await page.getByRole('link', { name: '홈', exact: true }).click();
     await page.getByRole('button', { name: '시험 고르기' }).click();
     await chooseExam(page, 'sample-a');
     await enterKeypad(page, exam, exampleAnswers(exam), 1, 2);
@@ -480,7 +480,7 @@ test('app-release: 진행자용 화면, 입력 방식 전환과 5행 방식, "�
   // 화면에서도: 진행자용 화면 주소는 시작 화면으로, 주소의 input=rows 는 따르지 않는다.
   await openBundle(page, 'app-release', {}, '/test');
   await expectHash(page, '/');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expect(page.getByTestId('tester-link')).toHaveCount(0);
   await expect(page.getByText('준비 중인 기능')).toHaveCount(0);
   await page.goto(`${bundleUrl('app-release')}?input=rows#/exams`);

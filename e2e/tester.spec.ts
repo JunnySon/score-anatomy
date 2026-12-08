@@ -340,7 +340,7 @@ test('테스트 기기: 참가자 A를 마친 뒤 대기, 참가자 B를 시작�
   await openApp(page, '/');
   await expect(page.getByRole('button', { name: '이어서 보기' })).toHaveCount(0);
   expect(await studentText()).not.toContain('97점');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expectHash(page, '/history');
   await expect(page.getByTestId('history-test-device')).toHaveText('테스트 기기예요. 기록은 진행자용 화면에서 확인해요.');
   await expect(page.getByTestId('history-item')).toHaveCount(0);
@@ -365,7 +365,7 @@ test('테스트 기기: 참가자 A를 마친 뒤 대기, 참가자 B를 시작�
   await expectHash(page, '/');
   await expect(page.getByRole('button', { name: '이어서 보기' })).toHaveCount(0);
   expect(await studentText()).not.toContain('97점');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expectHash(page, '/history');
   // 측정 중에는 이번 참가자의 기록만 보이고, "이 기기의 기록 모두 지우기"를 숨긴다.
   await expect(page.getByTestId('history-empty')).toBeVisible();
@@ -373,7 +373,7 @@ test('테스트 기기: 참가자 A를 마친 뒤 대기, 참가자 B를 시작�
   await expect(page.getByTestId('history-remove-all')).toHaveCount(0);
   expect(await studentText()).not.toContain('97점');
   // B가 같은 시험을 골라도 A의 기록을 이어 쓰지 않는다.
-  await page.getByRole('link', { name: '이번 시험' }).click();
+  await page.getByRole('link', { name: '홈', exact: true }).click();
   await page.getByRole('button', { name: '시험 고르기' }).click();
   await chooseExam(page, 'sample-a');
   await expect(page.getByTestId('now-no')).toHaveText('1번');

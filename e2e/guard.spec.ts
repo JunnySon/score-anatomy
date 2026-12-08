@@ -140,7 +140,7 @@ test('채점한 뒤에 답을 고치면 다시 채점해야 점수가 바뀌고,
     window.location.hash = '#/anatomy';
   });
   await expectHash(page, '/marks');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expect(page.getByTestId('history-item')).toContainText('입력 중');
 
   // 다시 채점하면 81점이 되고, 채점한 뒤에 고친 문항이 작게 적힌다.
@@ -169,7 +169,7 @@ test('지금 보던 기록을 지운 뒤 뒤로 가도 다른 시험의 결과�
   await page.getByRole('button', { name: '없어요, 채점하기' }).click();
   await page.getByRole('button', { name: '점수 해부 바로 보기' }).click();
   await expectHash(page, '/anatomy');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expectHash(page, '/history');
   await expect(page.getByTestId('history-item')).toHaveCount(2);
   // 예시 시험 A(지금 보던 기록)를 지운다.
@@ -370,7 +370,7 @@ test('기록 화면: 같은 시험의 기록이 여러 건이어도 접근성 �
   await page.getByRole('button', { name: '예시 시험 A 기록 열기, 2026년 11월 20일, 채점 전' }).click();
   await expectHash(page, '/marks');
   await expect(page.getByRole('button', { name: '채점하기' })).toBeVisible();
-  await page.getByRole('link', { name: '이번 시험' }).click();
+  await page.getByRole('link', { name: '홈', exact: true }).click();
   await page.getByRole('button', { name: '이어서 보기' }).click();
   await expectHash(page, '/marks');
   await page.getByRole('button', { name: '채점하기' }).click();

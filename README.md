@@ -40,7 +40,7 @@ npm run dev
 | `npm test` | 단위 테스트(Vitest). 발행 도구(scripts/exams)의 테스트도 함께 돌아요 |
 | `npm run e2e` | 빌드 뒤 화면 흐름 테스트(Playwright). 앱용 묶음 테스트는 커밋된 묶음(ios/ScoreAnatomy/Web)을 열어요 |
 | `npm run build:app` | 아이폰 앱 껍데기에 싣는 묶음 두 가지와 manifest.json 을 ios/ScoreAnatomy/Web 에 만들어요 |
-| `npm run verify` | 자동 검증 전체(13개 항목)를 돌리고 docs/검증결과.md 와 docs/screens(밝은 화면, 어두운 화면, 작은 화면 79장씩)를 새로 써요 |
+| `npm run verify` | 자동 검증 전체(13개 항목)를 돌리고 docs/검증결과.md 와 docs/screens(밝은 화면, 어두운 화면, 작은 화면 81장씩)를 새로 써요 |
 
 dist 폴더는 상대 경로와 해시 라우팅을 쓰기 때문에 어떤 정적 호스팅의 어떤 하위 경로에 올려도 열려요. 서비스 워커는 없어요.
 
@@ -181,7 +181,7 @@ verify-out/         npm run verify 가 쓰는 중간 결과와 검증용 변형 
 - docs/사용성테스트_진행안내.md: 진행 순서, 입력 방식 2종 비교 방법, 측정 기록 내보내기, 통과 기준
 - docs/검증결과.md: 자동 검증 결과(13개 항목, 실행할 때마다 새로 써요)
 - docs/화면검토기록.md: 화면 캡처를 열어 보고 고친 내용과 별도 검토 단계가 찾은 것
-- docs/screens: 모든 화면의 밝은 화면, 어두운 화면, 작은 화면 캡처(79장씩). 설정 화면과 쓰는 법은 docs/screens/settings 에 따로 있어요(8장씩, e2e/settings.spec.ts)
+- docs/screens: 모든 화면의 밝은 화면, 어두운 화면, 작은 화면 캡처(81장씩). 설정 화면과 쓰는 법은 docs/screens/settings 에 따로 있어요(8장씩, e2e/settings.spec.ts)
 - exam-data/testdata/README.md: 테스트 전용 발행물 네 가지와 받는 쪽 시험 순서
 
 ## 지키는 원칙

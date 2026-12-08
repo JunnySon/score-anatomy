@@ -265,7 +265,12 @@ test.describe('화면이 바뀐 직후에 같은 자리를 다시 누르면 받�
       await expectHash(page, '/review');
       await waitSettled(page);
       const primary = await boxOf(page.getByRole('button', { name: '맞아요, 다음으로' }));
-      const historyTab = await boxOf(page.getByRole('link', { name: '기록', exact: true }));
+      // 아래 탭은 다섯 개라 시트의 키 밑에 오는 탭이 키마다 다르다. 키와 가장 넓게 겹치는 탭을 고른다.
+      const tabBoxes = await Promise.all((await page.locator('nav.tabs a.tab').all()).map((t) => boxOf(t)));
+      const tabUnder = (key: Box): Box => {
+        const width = (t: Box) => Math.min(key.x + key.width, t.x + t.width) - Math.max(key.x, t.x);
+        return tabBoxes.reduce((best, t) => (width(t) > width(best) ? t : best));
+      };
       const sheet = page.locator('.sheet');
       const cell14 = page.locator('main [data-cell="14"]');
 
@@ -279,10 +284,11 @@ test.describe('화면이 바뀐 직후에 같은 자리를 다시 누르면 받�
       await expect(sheet).toHaveCount(0);
       await expect(cell14.locator('.cell__val')).toHaveText('3');
 
-      // "지우기"와 밑의 "기록" 탭이 겹치는 자리. 예전에는 기록 화면으로 나갔다.
+      // "지우기"와 밑의 아래 탭이 겹치는 자리. 예전에는 탭의 화면으로 나갔다.
       await cell14.click();
       await waitSettled(page);
-      at = overlapCenter(await boxOf(sheet.locator('[data-key="erase"]')), historyTab);
+      const eraseKey = await boxOf(sheet.locator('[data-key="erase"]'));
+      at = overlapCenter(eraseKey, tabUnder(eraseKey));
       await doubleTap(page, at, gap);
       await page.waitForTimeout(700);
       await expectHash(page, '/review');
@@ -292,10 +298,11 @@ test.describe('화면이 바뀐 직후에 같은 자리를 다시 누르면 받�
       await tapKey(sheet, answers[14] as number);
       await expect(cell14.locator('.cell__val')).toHaveText(String(answers[14]));
 
-      // 단답형 시트의 "넣기"와 밑의 "기록" 탭이 겹치는 자리.
+      // 단답형 시트의 "넣기"와 밑의 아래 탭이 겹치는 자리.
       await page.locator('main [data-cell="27"]').click();
       await waitSettled(page);
-      at = overlapCenter(await boxOf(sheet.locator('[data-key="go"]')), historyTab);
+      const goKey = await boxOf(sheet.locator('[data-key="go"]'));
+      at = overlapCenter(goKey, tabUnder(goKey));
       await doubleTap(page, at, gap);
       await page.waitForTimeout(700);
       await expectHash(page, '/review');

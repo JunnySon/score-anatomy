@@ -53,7 +53,7 @@ final class RestartTests: XCTestCase {
 
         handle.terminate()
         handle.launch()
-        handle.web.links.matching(handle.exact("기록")).firstMatch.tap()
+        handle.web.links.matching(handle.exact("분석")).firstMatch.tap()
         let item = handle.web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "예시 시험 A 기록 열기")).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 8), "기록 화면에 예시 시험 A")
         XCTAssertTrue(item.label.contains("78점"), "기록에 78점: \(item.label)")

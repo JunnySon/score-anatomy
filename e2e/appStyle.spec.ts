@@ -286,3 +286,11 @@ test('app-release 와 app-test 의 모양이 같다: 기록 화면과 기록 지
   );
   expect(compared).toBeGreaterThan(50);
 });
+
+test('app-release 와 app-test 의 모양이 같다: 아래 탭 다섯 개의 과외 화면(틀린 문항 번호)과 커뮤니티 화면', async ({ page }) => {
+  const compared = await expectSameLook(page, [
+    { name: '과외', go: (p) => goTo(p, '/tutor'), must: ['.tsec .nos .nos__cell', '.tsec__title .badge', '.tabs .tab[aria-current="page"] .tab__icon'] },
+    { name: '커뮤니티', go: (p) => goTo(p, '/community'), must: ['.tnote', '.tempty .tab__icon', '.tempty .badge'] },
+  ]);
+  expect(compared).toBeGreaterThan(50);
+});

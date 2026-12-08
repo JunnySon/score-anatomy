@@ -96,41 +96,47 @@ export function Anatomy({ h, grade }: { h: SessionHandle; grade: Grade }) {
       }
     >
       {notice ? <CorrectionNotice notice={notice} onAck={() => h.update((s) => acknowledgeCorrection(s, exam))} /> : null}
-      <div className="inline">
-        <p className="sub">{exam.title}</p>
-        {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
-        {/* 만점은 받은 점수보다 먼저 읽히게 시험 이름 줄에 둔다(작업 지시서 8 고침 3의 1-3). 받은 점수 글자("78점")는 쪼개지 않는다. */}
-        <span className="sub" data-testid="full-mark">
-          {S.anatomy.fullMark(an.total)}
-        </span>
-      </div>
-      <p className="hero fig mt2" data-testid="actual">
-        {S.common.points(an.actual)}
-      </p>
-      <p className="mt2">{S.common.correctOf(an.itemCount, an.correctCount)}</p>
+      {/* 검산 노트의 모눈 종이 상자(시안의 calc-paper). 받은 점수, 맞힌 수, 100점 막대와 범례를 담는다.
+          모눈은 .paper::before 로 깐다. 상자에 background-image 를 주면 e2e/audit.ts 가 그 위 글자를 무늬 바탕 글자로 센다.
+          상자가 더한 높이는 아래 표시 행의 위 틈과 등급컷 상자의 위 틈에서 덜어 내어, 맨 위에서 1등급 칩 자리가 내려가지 않게 한다
+          (HeldDoubleTapTests.testAnatomySameSpotSpacedDoubleTaps, FastTapTests.testAnatomyRepeatTapAfterScrollIsDiscarded). */}
+      <div className="paper">
+        <div className="inline">
+          <p className="sub">{exam.title}</p>
+          {exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
+          {/* 만점은 받은 점수보다 먼저 읽히게 시험 이름 줄에 둔다(작업 지시서 8 고침 3의 1-3). 받은 점수 글자("78점")는 쪼개지 않는다. */}
+          <span className="sub" data-testid="full-mark">
+            {S.anatomy.fullMark(an.total)}
+          </span>
+        </div>
+        <p className="hero hero--sum fig mt2" data-testid="actual">
+          {S.common.points(an.actual)}
+        </p>
+        <p className="mt2">{S.common.correctOf(an.itemCount, an.correctCount)}</p>
 
-      <div className="mt4">
-        <ScoreBar an={an} />
-        {/* 막대의 네 조각을 같은 무늬와 색으로 늘 모두 적는다(0점인 조각도 줄을 남긴다). 점수는 적지 않는다.
-            막대의 설명 라벨이 값이 있는 조각의 이름과 점수를 읽어 주고 아래 표시 행과 문장이 나머지를 전하므로, 화면 낭독기에서는 뺀다. */}
-        <ul className="seg-legend" aria-hidden="true" data-testid="seg-legend">
-          {(
-            [
-              ['solid', S.anatomy.legend.plain],
-              ['hatch', S.anatomy.legend.guess],
-              ['outline', S.anatomy.legend.slip],
-              ['dashed', S.anatomy.legend.rest],
-            ] as const
-          ).map(([kind, name]) => (
-            <li key={kind} className="seg-legend__item">
-              <span className={`swatch swatch--sm seg--${kind}`} />
-              <span className="sub">{name}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="mt4">
+          <ScoreBar an={an} />
+          {/* 막대의 네 조각을 같은 무늬와 색으로 늘 모두 적는다(0점인 조각도 줄을 남긴다). 점수는 적지 않는다.
+              막대의 설명 라벨이 값이 있는 조각의 이름과 점수를 읽어 주고 아래 표시 행과 문장이 나머지를 전하므로, 화면 낭독기에서는 뺀다. */}
+          <ul className="seg-legend" aria-hidden="true" data-testid="seg-legend">
+            {(
+              [
+                ['solid', S.anatomy.legend.plain],
+                ['hatch', S.anatomy.legend.guess],
+                ['outline', S.anatomy.legend.slip],
+                ['dashed', S.anatomy.legend.rest],
+              ] as const
+            ).map(([kind, name]) => (
+              <li key={kind} className="seg-legend__item">
+                <span className={`swatch swatch--sm seg--${kind}`} />
+                <span className="sub">{name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
 
-      <div className="mt2" data-testid="rows">
+      <div className="paper-rows" data-testid="rows">
         {an.guessCorrectPoints > 0 ? (
           <div className="arow" data-testid="row-guess">
             <span className="swatch seg--hatch" aria-hidden="true" />
@@ -201,7 +207,7 @@ export function Anatomy({ h, grade }: { h: SessionHandle; grade: Grade }) {
         </p>
       ) : null}
 
-      <section className="box mt6" aria-label={S.anatomy.cutBoxLabel} data-testid="cutbox">
+      <section className="box mt4" aria-label={S.anatomy.cutBoxLabel} data-testid="cutbox">
         {keys.length === 0 ? (
           <p data-testid="no-cuts">{noCutsText(exam)}</p>
         ) : (

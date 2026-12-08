@@ -70,6 +70,7 @@ const PAIRS = [
   ['pad-outline', 'accent-soft', '키패드 판(옅은 면) 위 키와 버튼의 테두리', 3],
   ['pad-outline', 'surface', '키패드 판 위 키 테두리와 키 바탕(표면)', 3],
   ['text-sub', 'accent-soft', '키패드 판 위 보조 글자와 옅은 면', 4.5],
+  ['accent', 'accent-soft', '계단 할 일 상자의 제목과 글자 버튼(포인트색 글자)과 옅은 면', 4.5],
   ['seg-plain', 'bg', '막대의 채움 조각(찍음 표시 없이 맞힘)과 배경', 3],
   ['seg-plain', 'surface', '막대의 채움 조각과 표면', 3],
   ['seg-guess', 'bg', '막대의 빗금 조각(추측 정답)과 배경', 3],

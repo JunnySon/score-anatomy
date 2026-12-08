@@ -577,6 +577,7 @@ details > summary:active {
   border-radius: var(--r-card);
   padding: var(--s4);
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .msg {
@@ -710,6 +711,7 @@ details > summary:active {
    폭이 늘면 옆 칩이 밀려서, 같은 자리를 다시 눌렀을 때 다른 칩이 눌린다. */
 .chip[aria-checked='true'] {
   border: 2px solid var(--accent);
+  background: var(--accent-soft);
   padding: 0 calc(var(--s4) - 1px - (var(--check) + var(--s1)) / 2);
 }
 .chip__check {
@@ -1269,6 +1271,81 @@ details > summary:active {
   justify-content: space-between;
   gap: var(--s2);
   min-height: var(--touch);
+}
+
+/* 점수 해부: 검산 노트의 모눈 종이 상자(시안 calc-paper). 위아래 1px 진한 선은 안쪽 그림자로 그어 높이를 더하지 않는다.
+   모눈은 ::before 로 깐다. 상자 자신에 background-image 를 주면 e2e/audit.ts 가 그 위 글자를 무늬 바탕 글자로 센다.
+   좌우는 바깥으로 10px 넓혀 안쪽 글자 폭(범례 줄바꿈)은 그대로 둔다. 위아래 여백(8px, 6px)은 아래 표시 행의 위 틈(8px)과
+   첫 행의 위 선(1px), 등급컷 상자의 위 틈(24px 를 16px 로)에서 덜어 내어, 맨 위에서 1등급 칩이 아래 띠 쪽으로 내려가지 않는다. */
+.paper {
+  position: relative;
+  isolation: isolate;
+  margin: 0 -10px;
+  padding: var(--s2) 10px 6px;
+  background: var(--bg);
+  box-shadow:
+    inset 0 1px 0 var(--outline),
+    inset 0 -1px 0 var(--outline);
+  --under: var(--bg);
+}
+.paper::before {
+  content: '';
+  position: absolute;
+  inset: 1px 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px);
+  background-size: 17px 17px;
+  pointer-events: none;
+}
+/* 상자 아래 선이 첫 표시 행의 위 선을 맡는다. */
+.paper-rows > :first-child {
+  border-top: 0;
+}
+/* 계단: 검산 노트 시안의 steps-notes. 큰 제목, 단원 이름 앞 번호의 밑줄(번호와 이름은 한 조각 글자라 ::first-letter 로 그린다),
+   1순위 단원은 더 큰 이름과 위쪽 굵은 머리선, 할 일 상자는 옅은 보라 면과 위쪽 2px 포인트색 선.
+   시안의 줄 공책 선은 넣지 않는다. 할 일 상자는 글자 크기와 줄 수가 섞여 있어 고른 간격의 선이 글자를 가로지른다. */
+.steps-title {
+  font-size: var(--fs-num);
+  line-height: var(--lh-num);
+  font-weight: 750;
+}
+.step__title::first-letter {
+  color: var(--accent);
+  text-decoration: underline 1.5px var(--accent);
+  text-underline-offset: 4px;
+}
+.step--first {
+  box-shadow:
+    inset 0 2px 0 var(--text),
+    inset 0 0 0 1px var(--line);
+}
+.step--first .step__title {
+  font-size: var(--fs-num);
+  line-height: var(--lh-num);
+}
+.todo {
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  border-top: 2px solid var(--accent);
+  background: var(--accent-soft);
+  --under: var(--accent-soft);
+}
+.todo__title {
+  font-size: var(--fs-sub);
+  line-height: var(--lh-sub);
+  font-weight: 700;
+  color: var(--accent);
+}
+.card .todo .btn--text:active {
+  background: var(--surface);
+}
+/* 받은 점수: 시안의 합계처럼 포인트색 글자와 이중 밑줄. 밑줄은 글자 장식이라 높이를 더하지 않는다. */
+.hero--sum {
+  color: var(--accent);
+  text-decoration: underline double var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
 /* 펼침 설명 */

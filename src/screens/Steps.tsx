@@ -34,9 +34,10 @@ function StepCard({ h, grade, step, index }: { h: SessionHandle; grade: Grade; s
   const retried = step.retryNos.map((no) => ({ no, label: statusOf(no) })).filter((r): r is { no: number; label: string } => r.label !== null);
   const titleId = `step-title-${step.typeId}`;
   return (
-    <li className="card" data-testid={`step-${index + 1}`} data-type={step.typeId} aria-labelledby={titleId}>
-      {/* 번호와 이름을 한 조각의 글자로 그린다. 조각으로 나뉘면 아이폰의 화면 낭독기가 "1", ".", "적분"으로 따로 읽는다(작업 지시서 3-1의 3-2). */}
-      <h3 className="title" id={titleId} data-testid="step-title">
+    <li className={index === 0 ? 'card step step--first' : 'card step'} data-testid={`step-${index + 1}`} data-type={step.typeId} aria-labelledby={titleId}>
+      {/* 번호와 이름을 한 조각의 글자로 그린다. 조각으로 나뉘면 아이폰의 화면 낭독기가 "1", ".", "적분"으로 따로 읽는다(작업 지시서 3-1의 3-2).
+          시안의 밑줄 번호는 조각을 나누지 않고 ::first-letter 로 그린다(app.css 의 .step__title). */}
+      <h3 className="title step__title" id={titleId} data-testid="step-title">
         {`${index + 1}. ${step.name}`}
       </h3>
       {/* 배점 문장은 유형 이름 아래 줄에 두고 줄바꿈을 허용한다. */}
@@ -47,34 +48,37 @@ function StepCard({ h, grade, step, index }: { h: SessionHandle; grade: Grade; s
         {reasons.join(' ')}
       </p>
 
-      <h4 className="sub mt4">{S.steps.todoTitle}</h4>
-      <ol className="stack gap2 mt2">
-        <li data-testid="todo-today">{`1. ${S.steps.todoToday(step.retryNos)}`}</li>
-        {coordLines.length > 0 ? (
-          <li data-testid="todo-coords">
-            <div className="inline">
-              <span data-testid="todo-coords-title">{`2. ${S.steps.coordsTitle}`}</span>
-              {exam.isSample ? <Badge>{S.steps.coordsSample}</Badge> : null}
-            </div>
-            <ul className="sub mt2 selectable">
-              {coordLines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              className="btn btn--text btn--left"
-              data-testid="copy-coords"
-              onClick={() => {
-                void platform.copy(coordLines.join('\n')).then((ok) => setCopyMsg(ok ? S.steps.copied : S.steps.copyFailed));
-              }}
-            >
-              {S.steps.copy}
-            </button>
-            {copyMsg ? <Message plain>{copyMsg}</Message> : null}
-          </li>
-        ) : null}
-      </ol>
+      {/* 할 일 상자: 검산 노트 시안의 steps-work(옅은 보라 면, 위쪽 2px 포인트색 선). 줄 공책 선은 글자를 가로질러 넣지 않았다. 문항 번호는 버튼으로 바꾸지 않는다. */}
+      <div className="todo mt4">
+        <h4 className="todo__title">{S.steps.todoTitle}</h4>
+        <ol className="stack gap2 mt2">
+          <li data-testid="todo-today">{`1. ${S.steps.todoToday(step.retryNos)}`}</li>
+          {coordLines.length > 0 ? (
+            <li data-testid="todo-coords">
+              <div className="inline">
+                <span data-testid="todo-coords-title">{`2. ${S.steps.coordsTitle}`}</span>
+                {exam.isSample ? <Badge>{S.steps.coordsSample}</Badge> : null}
+              </div>
+              <ul className="sub mt2 selectable">
+                {coordLines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="btn btn--text btn--left"
+                data-testid="copy-coords"
+                onClick={() => {
+                  void platform.copy(coordLines.join('\n')).then((ok) => setCopyMsg(ok ? S.steps.copied : S.steps.copyFailed));
+                }}
+              >
+                {S.steps.copy}
+              </button>
+              {copyMsg ? <Message plain>{copyMsg}</Message> : null}
+            </li>
+          ) : null}
+        </ol>
+      </div>
 
       {retried.length > 0 ? (
         <div className="mt3" data-testid="retry-status">
@@ -119,7 +123,7 @@ export function Steps({ h, grade }: { h: SessionHandle; grade: Grade }) {
       shiftKey={examShiftKey(h.exam)}
     >
       <div className="inline">
-        <h2 className="title">{steps.length > 0 ? S.steps.title(steps.length) : S.steps.emptyTitle}</h2>
+        <h2 className="title steps-title">{steps.length > 0 ? S.steps.title(steps.length) : S.steps.emptyTitle}</h2>
         {h.exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
       </div>
       {allCorrectGuess ? (

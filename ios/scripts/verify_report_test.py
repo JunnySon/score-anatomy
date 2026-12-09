@@ -562,6 +562,24 @@ class RenderTest(unittest.TestCase):
         text, _, _ = self.render()
         self.assertIn("| 3 | 화면 흐름(예시 시험 A, iPhone 17) | 실패 |", text)
 
+    def test_fill_path_must_be_seen(self):
+        # 간격 검사에서 click 이 늘 다 와 웹이 한 번도 채우지 않았으면 16번에 적고 통과로 보지 않는다.
+        path = os.path.join(self.dir, "runs", "main", "metrics.jsonl")
+        with open(path, encoding="utf-8") as f:
+            base = f.read()
+
+        def write(rows):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(base + "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+
+        row = {"kind": "fasttap", "case": "c", "device": "iphone17", "os": "26.4.1", "missingClicks": 0, "filledDelta": 0}
+        write([row])
+        text, _, _ = self.render()
+        self.assertIn("채우기 길을 지난 간격 검사가 없음(모든 click 이 옴).", text)
+        write([row, dict(row, device="ios18", os="18.4", missingClicks=1, filledDelta=1)])
+        text, _, _ = self.render()
+        self.assertIn("채우기 길을 지난 기기: ios18 iOS 18.4.", text)
+
     def test_second_server_failure_is_written(self):
         meta_path = os.path.join(self.dir, "meta.json")
         with open(meta_path, encoding="utf-8") as f:

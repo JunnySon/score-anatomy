@@ -399,14 +399,14 @@ final class FastTapTests: XCTestCase {
         // 손가락 click 이 하나만 오면(지금까지 대부분) 웹이 하나를 채워 채운 누름이 1 늘고, 둘 다 오면 채우지 않는다.
         // 어느 쪽인지는 WebKit 이 아주 빠른 두 번 누름을 어떻게 넘기느냐에 달려 있어 고정된 1을 기대하지 않는다
         // (2026-12-08 실행의 iPhone 17, iOS 26.4 표시 칸에서 click 이 둘 다 와 채운 누름 0, 같은 실행의 iOS 18.4 는 1).
+        // 채운 수와 오지 않은 click 수가 같은지는 intervalCase 가 본다. 채우기 길이 실제로 돌았는지는 이 테스트 하나로 보장하지 않고,
+        // 보고서 16번이 모든 기기의 간격 검사 가운데 채운 경우가 적어도 하나 있는지 본다(verify_report.py).
         Thread.sleep(forTimeInterval: 0.6)
-        let keyCase = try intervalCase(handle, name: "측정 중 답 키 아주 빠르게(doubleTap)", target: "아주 빠르게",
+        _ = try intervalCase(handle, name: "측정 중 답 키 아주 빠르게(doubleTap)", target: "아주 빠르게",
                                          result: { "채운 누름 \(handle.runCounts()?.filled ?? -1), 버린 누름 \(handle.runCounts()?.discarded ?? -1), 답 \(self.sortedAnswers(handle))" },
                                          ended: { handle.nowNumber(3).waitForExistence(timeout: 3) && self.stored(handle) { handle.answerMap() == [1: 3, 2: 3] } }) {
             handle.key("3").doubleTap()
         }
-        XCTAssertEqual(keyCase.filled, keyCase.missing,
-                       "답 키의 아주 빠른 두 번 누름에서 채운 누름은 손가락 click 이 오지 않은 누름 수(\(keyCase.missing))")
 
         // 나머지 답을 넣고 표시 화면으로 간다.
         handle.enterAnswers(from: 3, to: 30)
@@ -428,7 +428,7 @@ final class FastTapTests: XCTestCase {
             let cell = handle.markCell(c.cell)
             handle.reveal(cell)
             XCTAssertTrue(cell.label.hasSuffix("표시 없음"), cell.label)
-            let outcome = try intervalCase(handle, name: "측정 중 표시 칸 \(c.name)", target: c.target, result: { cell.label },
+            _ = try intervalCase(handle, name: "측정 중 표시 칸 \(c.name)", target: c.target, result: { cell.label },
                                           ended: { cell.label.hasSuffix("찍음") && self.stored(handle) { handle.storedMarks()[String(c.cell)] == "guess" } }) {
                 switch c.target {
                 case "아주 빠르게": cell.doubleTap()
@@ -436,11 +436,6 @@ final class FastTapTests: XCTestCase {
                 case "0.4초": try TouchSynth.spacedTaps(at: center(cell), interval: 0.4)
                 default: try TouchSynth.spacedTaps(at: center(cell), interval: 0.5)
                 }
-            }
-            // 위 답 키와 같다: 채운 누름은 웹이 받은 이벤트로 센 손가락 click 이 오지 않은 누름 수다(0 또는 1, 고정된 1이 아니다).
-            if c.target == "아주 빠르게" {
-                XCTAssertEqual(outcome.filled, outcome.missing,
-                               "아주 빠른 두 번 누름에서 채운 누름은 손가락 click 이 오지 않은 누름 수(\(outcome.missing))")
             }
         }
         let total = handle.runCounts()?.filled ?? -1

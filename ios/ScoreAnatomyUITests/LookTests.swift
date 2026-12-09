@@ -15,9 +15,11 @@ import XCTest
 ///   3. 요소마다 각자의 자리에서 잘라 견준 화소: 채널 차이 8 넘는 화소가 0.5% 넘으면 다르다.
 ///   이름이 날짜나 시각만 다른 요소(두 실행 사이에 자정이 지남)는 그 상자 안의 화소를 1과 3에서 빼고 dateDiffers 에 적는다(자리와 크기는 2대로 본다).
 ///   기록 화면을 맨 아래까지 내린 것(08b)은 요소의 있고 없음만 본다. 결과는 SA_LOOK/compare.json 에 적고, 차이가 있으면 실패한다.
-/// - 화면 아래 안전 영역(홈 표시 막대가 그려지는 띠)의 화소는 1과 3에서 뺀다. 시스템이 그리는 막대라 앱의 두 구성과 상관없이
-///   한쪽 캡처에만 나올 수 있다(2026-12-08 실행: 모든 화면이 아래 띠 861pt 에서 866pt 사이의 6443화소만 달랐다). 띠의 높이는 짐작하지 않고
-///   Debug 실행에서 웹의 env(safe-area-inset-bottom) 으로 재어 safe-area.json 에 남기고 Release 실행이 읽는다(Release 에는 탐침이 없다).
+/// - 홈 표시 막대가 그려지는 자리의 화소는 1과 3에서 뺀다. 시스템이 그리는 막대라 앱의 두 구성과 상관없이 한쪽 캡처에만 나올 수 있다
+///   (2026-12-08 실행: 01~07 화면이 x 129pt 에서 273pt, y 861pt 에서 866pt 의 6443화소만 달랐다). 빼는 것은 화면 가운데 아래의
+///   막대 자리(homeIndicatorHole)뿐이고, 안전 영역 띠의 나머지(웹의 키패드 패널 바탕과 아래 여백)는 그대로 견준다. 기기에 아래 안전 영역이
+///   있는지는 Debug 실행에서 웹의 env(safe-area-inset-bottom) 으로 재어 safe-area.json 에 남기고 Release 실행이 읽는다(Release 에는 탐침이 없다).
+///   뺀 사각형은 compare.json 의 homeIndicatorHolePt 에 적는다.
 /// - XCUITest 가 웹뷰의 스크롤 막대(이름이 "수평 스크롤 막대", "수직 스크롤 막대"로 시작)를 요소로 내놓는데, 이것도 시스템이 그리는
 ///   막대라 3(요소별 화소)에서 뺀다. 있고 없음, 자리와 크기는 2대로 본다. 웹이 그리는 요소는 모두 그대로 견준다.
 @MainActor
@@ -184,6 +186,18 @@ final class LookTests: XCTestCase {
         return CGFloat(safe)
     }
 
+    /// 홈 표시 막대 자리(pt, 화면 기준). 2026-12-08 실행(run-20261208-184824)의 iPhone 17(402x874pt) 캡처에서 Debug 와 Release 가
+    /// 다른 화소는 모두 x 387px 에서 818px, y 2583px 에서 2597px(3배, 가로 129pt 에서 273pt 로 화면 가운데 폭 144pt, 화면 아래에서 7.7pt 에서 13pt)에
+    /// 있었다. 그 사각형에 가로 8pt, 세로 3pt 쯤의 여유를 더해 화면 가운데 아래에 둔다. 아래 안전 영역이 없으면(safeBottom 0 이나 잼 없음) 빼지 않는다.
+    /// 안전 영역이 이 사각형보다 낮으면 안전 영역 위로 넘지 않게 자른다.
+    static func homeIndicatorHole(window: CGRect, safeBottom: CGFloat?) -> CGRect? {
+        guard let safe = safeBottom, safe > 0 else { return nil }
+        let width: CGFloat = 160, fromBottomTop: CGFloat = 16, fromBottomEnd: CGFloat = 4
+        let top = min(fromBottomTop, safe)
+        guard top > fromBottomEnd else { return nil }
+        return CGRect(x: window.midX - width / 2, y: window.maxY - top, width: width, height: top - fromBottomEnd)
+    }
+
     /// 시스템이 그리는 스크롤 막대 요소(웹 내용이 아니다).
     private static func isScrollIndicator(_ label: String) -> Bool {
         label.hasPrefix("수평 스크롤 막대") || label.hasPrefix("수직 스크롤 막대")
@@ -266,10 +280,10 @@ final class LookTests: XCTestCase {
     private func compareWithDebug(window: CGRect) throws {
         var report: [[String: Any]] = []
         var problems: [String] = []
-        // 아래 안전 영역의 띠(홈 표시 막대 자리). Debug 실행이 잰 값을 쓰고, 없으면 빼지 않는다.
+        // 홈 표시 막대 자리만 뺀다(안전 영역 띠 전체가 아니다). Debug 실행이 잰 아래 안전 영역이 없으면 빼지 않는다.
         let safeBottom = loadSafeBottom()
-        let homeStrip = safeBottom.map { CGRect(x: window.minX, y: window.maxY - $0, width: window.width, height: $0) }
-        let systemHoles = homeStrip.map { [$0] } ?? []
+        let homeHole = Self.homeIndicatorHole(window: window, safeBottom: safeBottom)
+        let systemHoles = homeHole.map { [$0] } ?? []
         for name in Self.screens {
             let presenceOnly = name == "08b-기록-아래"
             let debug = try load("Debug", name, window: window), release = try load("Release", name, window: window)
@@ -346,7 +360,8 @@ final class LookTests: XCTestCase {
             row["pixelCompared"] = compared
             row["pixelDiffs"] = pixelDiffs
             row["scrollIndicatorsSkipped"] = skippedIndicators
-            row["homeStripExcludedPt"] = safeBottom.map { Double($0) } ?? -1
+            row["safeBottomPt"] = safeBottom.map { Double($0) } ?? -1
+            row["homeIndicatorHolePt"] = homeHole.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] } ?? []
             row["dateDiffers"] = datedLabels
             report.append(row)
         }

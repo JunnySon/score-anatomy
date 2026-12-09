@@ -102,6 +102,7 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(state?["cookie"] as? String, "")
         XCTAssertTrue((handle.storeJSON()?["sessions"] as? [[String: Any]])?.first?["gradedAt"] is String, "채점한 기록이 store.json 에 있다")
 
-        recordMetric(["kind": "flow", "device": TestEnv.deviceTag, "seconds": Date().timeIntervalSince(started), "haptics": haptics, "steps": cards.count])
+        recordMetric(["kind": "flow", "device": TestEnv.deviceTag, "seconds": Date().timeIntervalSince(started), "haptics": haptics, "steps": cards.count,
+                      "animationsOff": handle.animationsOff])
     }
 }

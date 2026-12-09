@@ -8,7 +8,7 @@ struct ScoreAnatomyApp: App {
     init() {
         #if DEBUG
         // 화면 테스트 속도용: DEBUG 실행 인자 -SANoAnimations 가 있으면 UIKit 애니메이션을 끈다. Release 에는 없다.
-        // 시간이나 모양을 재는 테스트는 이 인자를 넘기지 않는다(ScoreAnatomyUITests/Support/AppHandle.swift 의 animationsOff).
+        // 시간을 판정에 쓰거나 모양을 견주는 테스트는 이 인자를 넘기지 않는다(ScoreAnatomyUITests/Support/AppHandle.swift 의 animationsOff).
         if DebugOptions.parse(ProcessInfo.processInfo.arguments).noAnimations {
             UIView.setAnimationsEnabled(false)
         }

@@ -1563,18 +1563,23 @@ def pick(rows, kind, **match):
     return [r for r in rows if r.get("kind") == kind and all(r.get(k) == v for k, v in match.items())]
 
 
+def animations_note(row):
+    # UIKit 애니메이션을 끄고 잰 숫자(-SANoAnimations)는 켜고 잰 앞선 실행의 숫자와 바로 견주지 않게 표시한다. 판정에는 쓰지 않는다.
+    return "(애니메이션 끔)" if row.get("animationsOff") is True else ""
+
+
 def flow_numbers(rows):
     f = pick(rows, "flow", device="iphone17")
     if not f:
         return ""
-    return f". 흐름 {f[-1].get('seconds', 0):.0f}초, 햅틱 메시지 {f[-1].get('haptics')}번(받아들인 키 누름 49번), 계단 {f[-1].get('steps')}개"
+    return f". 흐름 {f[-1].get('seconds', 0):.0f}초{animations_note(f[-1])}, 햅틱 메시지 {f[-1].get('haptics')}번(받아들인 키 누름 49번), 계단 {f[-1].get('steps')}개"
 
 
 def restart_numbers(rows):
     r = pick(rows, "restart")
     if not r:
         return ""
-    return f". 12번째 답 키 누름이 끝난 뒤(XCUITest 가 앱이 쉬는 것을 확인한 뒤) store.json 에 12개가 보이기까지 {r[-1].get('secondsUntilSaved', 0):.2f}초"
+    return f". 12번째 답 키 누름이 끝난 뒤(XCUITest 가 앱이 쉬는 것을 확인한 뒤) store.json 에 12개가 보이기까지 {r[-1].get('secondsUntilSaved', 0):.2f}초{animations_note(r[-1])}"
 
 
 def rhythm_numbers(rows):

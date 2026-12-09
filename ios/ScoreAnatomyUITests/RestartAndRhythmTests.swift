@@ -38,7 +38,7 @@ final class RestartTests: XCTestCase {
         let stored = handle.storedAnswers()
         for no in 1...12 { XCTAssertEqual(stored[no] as? Int, ExampleA.answers[no]) }
         XCTAssertNil(stored[13])
-        recordMetric(["kind": "restart", "case": "resume12", "secondsUntilSaved": landed])
+        recordMetric(["kind": "restart", "case": "resume12", "secondsUntilSaved": landed, "animationsOff": handle.animationsOff])
     }
 
     func testGradedRecordSurvivesRestart() throws {

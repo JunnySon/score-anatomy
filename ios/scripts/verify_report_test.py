@@ -580,6 +580,16 @@ class RenderTest(unittest.TestCase):
         text, _, _ = self.render()
         self.assertIn("채우기 길을 지난 기기: ios18 iOS 18.4.", text)
 
+    def test_animations_off_is_marked(self):
+        # 애니메이션을 끄고 잰 흐름 초와 저장까지 초에는 표시를 붙인다(앞선 실행과 바로 견주지 않게).
+        path = os.path.join(self.dir, "runs", "main", "metrics.jsonl")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"kind": "flow", "device": "iphone17", "seconds": 61.2, "haptics": 49, "steps": 3, "animationsOff": True}) + "\n")
+            f.write(json.dumps({"kind": "restart", "case": "resume12", "secondsUntilSaved": 0.31}) + "\n")
+        text, _, _ = self.render()
+        self.assertIn("흐름 61초(애니메이션 끔), 햅틱", text)
+        self.assertIn("보이기까지 0.31초 |", text)
+
     def test_second_server_failure_is_written(self):
         meta_path = os.path.join(self.dir, "meta.json")
         with open(meta_path, encoding="utf-8") as f:

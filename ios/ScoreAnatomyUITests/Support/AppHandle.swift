@@ -28,7 +28,9 @@ final class AppHandle {
     var lastKeyLabel: String?
     var lastKeyTime = Date.distantPast
     /// 켤 때 UIKit 애니메이션을 끌지(DEBUG 실행 인자 -SANoAnimations). 기본은 켜 둔 그대로다.
-    /// 시간이나 모양을 재지 않는 묶음(FlowTests, RestartTests, SmallScreenTests, StartScreenTests)만 true 로 켠다.
+    /// 시간을 판정에 쓰지 않고 모양을 견주지 않는 묶음(FlowTests, RestartTests, SmallScreenTests, StartScreenTests)만 true 로 켠다.
+    /// FlowTests 의 흐름 초와 RestartTests 의 저장까지 초는 재어 결과 문서에 적기만 하므로, 그 metrics 에 animationsOff 를 함께 적어
+    /// 애니메이션을 켠 앞선 실행의 숫자와 바로 견주지 않게 한다.
     /// 누름 박자, 빠른 누름, 누르고 있는 두 번 누름, 확대, 표시 몸짓, 글자 크기, 모양 견주기(LookTests), 문서 캡처(CaptureTests)는
     /// 화면이나 시간이 바뀔 수 있어 켜지 않는다.
     let animationsOff: Bool

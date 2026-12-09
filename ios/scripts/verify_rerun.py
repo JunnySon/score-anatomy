@@ -5,12 +5,13 @@
   plan <앞선 결과 폴더> <이번 결과 폴더> <주 런타임 버전> <iOS 18 런타임 버전>
       앞선 실행을 이어 써도 되는지 보고(안 되면 까닭을 적고 종료 코드 2), 통과한 갈래의 결과를 이번 결과 폴더로 복사하고,
       이번 결과 폴더에 lanes.json(갈래마다 어느 실행의 결과인지)과 rerun-reused.txt(가져온 갈래 이름, 한 줄에 하나)를 쓴다.
+      앞선 실행에서 실패한 first034 갈래가 있으면 rerun-first034-force.txt(그 갈래 이름)도 쓴다(verify.sh 가 건너뛰기 판단 없이 돌린다).
 
 이어 쓰는 조건(하나라도 어기면 거절):
   - 앞선 실행이 끝까지 돌았다(finishedAt 이 있다). 빠른 확인(SA_VERIFY_QUICK)의 결과 폴더가 아니다.
   - 앞선 실행의 커밋이 지금 HEAD 와 같다(commitFull 이 있으면 전체 SHA, 없으면 짧은 SHA 가 지금 HEAD 의 앞부분).
   - 앞선 실행의 시작과 끝, 이번 실행의 시작 모두 verify 가 읽는 곳에 커밋하지 않은 바뀜이 없다(meta 의 dirty, dirtyAtEnd 가 no).
-  - 맥, Xcode, SDK, 주 런타임, iOS 18 런타임이 같다.
+  - 맥, Xcode, SDK, 주 런타임, iOS 18 런타임이 같다. 화면 테스트 돌리는 방식(동시 또는 차례, SA_VERIFY_PARALLEL)이 같다.
   - 앞선 실행에서 제스처 중단(gestureStop)이 없었다. 원본에서 초과 입력을 본 실행은 다시 돌려 덮지 않는다.
   - 다시 돌릴 갈래가 하나 이상 있다.
 """
@@ -36,6 +37,9 @@ BUILD_FILES = ("app-release.json", "build-debug.log", "build-release.log", "buil
                "keytest-Embedded.log", "keytest-UnknownFile.log", "keytest-Second.log", "keytest-Install.log",
                "keytest-UnlistedFolder.log", "keytest-TestBuildFlag.log")
 SAME_ENV = (("macos", "macOS"), ("xcodeVersion", "Xcode"), ("xcodeBuild", "Xcode 빌드"), ("sdk", "SDK"))
+# 화면 테스트 돌리는 방식(verify.sh 의 SA_VERIFY_PARALLEL). 방식마다 main, ios18 갈래에 든 묶음이 달라서(차례 방식은 박자 테스트까지
+# main 에 넣고 main-timing 은 없다) 섞으면 같은 테스트가 두 번 세어진다. 앞선 실행은 meta 의 verifyMode 첫 글자로, 이번 실행은 verifyParallel 로 본다.
+MODES = {"동시": "1", "차례": "0"}
 
 
 class Refuse(Exception):
@@ -104,6 +108,11 @@ def release_failure(prev, env):
         failure = ui_failure(prev, env, label, need_exit=False)
         if failure:
             bad.append(f"{label} {failure}")
+    # 앞선 실행이 main 을 가져오고 Release 모양만 다시 찍었다면, 15번의 Debug 모양은 그 실행의 look-debug 가 찍었다. 그것도 통과해야 한다.
+    if (prev / "ui-look-debug.json").exists():
+        failure = ui_failure(prev, env, "look-debug")
+        if failure:
+            bad.append(f"look-debug {failure}")
     compare = vr.load(prev / "look" / "compare.json", {})
     if len(compare.get("screens", [])) != 9 or compare.get("problems"):
         bad.append("모양 비교 " + ("; ".join(compare.get("problems", [])) or f"화면 {len(compare.get('screens', []))}개")[:300])
@@ -137,8 +146,11 @@ def lane_files(lane):
         return [f"{lane}.json", f"{lane}.log", f"{lane}.xcresult", f"runs/{lane}"], [lane + "Exit"]
     if lane == "release":
         # look 폴더에는 Debug 모양(main 이 찍음)과 Release 모양, 둘을 견준 compare.json 이 함께 있다. release 를 가져올 때는 main 도 가져온다.
+        # 앞선 실행이 Debug 모양을 look-debug 로 다시 찍었으면 look 폴더의 Debug 모양은 그것이므로 look-debug 결과도 함께 가져온다
+        # (없으면 render 가 15번의 Debug 판정을 main 의 LookTests 로 해서, compare.json 이 견준 Debug 모양과 다른 실행을 적는다).
         return (["ui-release-look.json", "ui-release.json", "release-look.log", "release.log", "build-release-tests.log",
-                 "release-look.xcresult", "release.xcresult", "runs/release", "runs/release-look", "look"], ["releaseTestKeyScan"])
+                 "release-look.xcresult", "release.xcresult", "runs/release", "runs/release-look", "look",
+                 "ui-look-debug.json", "look-debug.log", "look-debug.xcresult", "runs/look-debug"], ["releaseTestKeyScan", "look-debugExit"])
     return [f"ui-{lane}.json", f"{lane}.log", f"{lane}.xcresult", f"runs/{lane}"], [lane + "Exit"]
 
 
@@ -189,6 +201,9 @@ def check(prev, out, env, now, main_version, ios18_version):
     for key, title in SAME_ENV:
         if env.get(key) != now.get(key):
             raise Refuse(f"{title} 이 달라요(앞선 실행 {env.get(key)}, 지금 {now.get(key)})")
+    prev_mode = next((code for word, code in MODES.items() if str(env.get("verifyMode", "")).startswith(word)), None)
+    if prev_mode is None or prev_mode != now.get("verifyParallel"):
+        raise Refuse(f"화면 테스트 돌리는 방식이 달라요(앞선 실행 {env.get('verifyMode', '기록 없음')}, 지금 SA_VERIFY_PARALLEL={now.get('verifyParallel', '?')})")
     for key, value in (("mainRuntime", main_version), ("ios18Runtime", ios18_version)):
         if str(env.get(key, "")) != value:
             raise Refuse(f"런타임 {key} 이 달라요(앞선 실행 {env.get(key)}, 지금 {value})")
@@ -251,6 +266,11 @@ def plan(prev, out, main_version, ios18_version):
     vr.save(out / "lanes.json", record)
     reused = [lane for lane in LANES if lanes[lane]["state"] == "가져옴"]
     (out / "rerun-reused.txt").write_text("".join(lane + "\n" for lane in reused), encoding="utf-8")
+    # 앞선 실행이 first034 를 돌려 실패한 갈래가 있으면 이번에는 건너뛰기 판단(verify_first034.py decide) 없이 늘 돌린다.
+    # 같은 커밋에서 본 실패를 건너뜀(통과)으로 덮지 않기 위해서다. verify.sh 는 이 파일이 있으면 first034Mode 를 run 으로 둔다.
+    force = [lane for lane in LANES if lane.startswith("first034-") and lanes[lane]["state"] == "다시 돌림"]
+    if force:
+        (out / "rerun-first034-force.txt").write_text("".join(lane + "\n" for lane in force), encoding="utf-8")
     for lane in LANES:
         info = lanes[lane]
         if info["state"] == "가져옴":

@@ -37,7 +37,7 @@ class PlanTest(unittest.TestCase):
         os.makedirs(self.out)
         env = {"macos": "26", "xcodeVersion": "26.4.1", "xcodeBuild": "17E202", "sdk": "s", "mainRuntime": "26.4.1",
                "ios18Runtime": "18.4", "commit": HEAD[:7], "dirty": "no", "dirtyAtEnd": "no", "startedAt": "2026-12-08 18:48:24",
-               "finishedAt": "2026-12-08 20:39:56", "debugBuild": "ok", "releaseBuild": "ok", "deviceBuild": "성공",
+               "finishedAt": "2026-12-08 20:39:56", "verifyMode": "동시(갈래 둘)", "debugBuild": "ok", "releaseBuild": "ok", "deviceBuild": "성공",
                "debugWarnings": "0", "releaseWarnings": "0", "keyScanUnit": "통과(24개, 건너뜀 0개, Python 3.9.6)",
                "releaseKeyScan": "테스트 키 검사: 배포용 앱의 파일 10개", "releaseTestKeyScan": "테스트 키 검사: 배포용 앱의 파일 10개(시험용 빌드에만 생기는 것 10개는 건너뜀)"}
         for key in rr.BUILD_KEYS:
@@ -55,7 +55,7 @@ class PlanTest(unittest.TestCase):
         self.env = env
         self.save_env()
         self.now = {k: env[k] for k in ("macos", "xcodeVersion", "xcodeBuild", "sdk")}
-        self.now.update({"dirty": "no", "commitFull": HEAD})
+        self.now.update({"dirty": "no", "commitFull": HEAD, "verifyParallel": "1"})
         write(os.path.join(self.out, "meta.json"), self.now)
 
     def save_env(self):
@@ -137,6 +137,50 @@ class PlanTest(unittest.TestCase):
         held = os.path.join(self.prev, "runs")
         self.assertFalse(os.path.exists(held))
         self.refused("다시 돌릴 갈래가 없어요")
+
+    def test_failed_first034_forces_run(self):
+        # 가짜 폴더에는 first034 결과가 없어 셋 다 실패로 보고 다시 돈다. 이번 실행이 건너뛰지 않게 표시 파일을 남긴다.
+        self.plan()
+        with open(os.path.join(self.out, "rerun-first034-force.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["first034-16-18", "first034-16-26", "first034-17-26"])
+
+    def test_skipped_first034_leaves_no_force_file(self):
+        self.env["first034Mode"] = "skip"
+        self.env["seExit"] = "65"
+        self.save_env()
+        self.plan()
+        self.assertFalse(os.path.exists(os.path.join(self.out, "rerun-first034-force.txt")))
+
+    def test_different_verify_mode_is_refused(self):
+        self.now["verifyParallel"] = "0"
+        write(os.path.join(self.out, "meta.json"), self.now)
+        self.refused("돌리는 방식")
+        self.now["verifyParallel"] = "1"
+        write(os.path.join(self.out, "meta.json"), self.now)
+        del self.env["verifyMode"]
+        self.save_env()
+        self.refused("돌리는 방식")
+
+    def test_release_reuse_carries_look_debug(self):
+        # 앞선 실행이 Release 모양 앞에서 Debug 모양을 다시 찍었으면(look-debug) release 를 가져올 때 그 결과도 함께 가져온다.
+        write(os.path.join(self.prev, "ui-look-debug.json"), passed("look-debug"))
+        self.env["look-debugExit"] = "0"
+        self.env["seExit"] = "65"
+        self.save_env()
+        lanes = self.plan()
+        self.assertEqual(lanes["release"]["state"], "가져옴")
+        with open(os.path.join(self.out, "ui-look-debug.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["path"], os.path.join(self.out, "look-debug.xcresult"))
+        with open(os.path.join(self.out, "meta.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["look-debugExit"], "0")
+
+    def test_failed_look_debug_reruns_release(self):
+        write(os.path.join(self.prev, "ui-look-debug.json"), passed("look-debug"))
+        self.env["look-debugExit"] = "65"
+        self.save_env()
+        lanes = self.plan()
+        self.assertEqual(lanes["release"]["state"], "다시 돌림")
+        self.assertIn("look-debug", lanes["release"]["previous"])
 
     def test_dirty_now_is_refused(self):
         self.now["dirty"] = "yes"

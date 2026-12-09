@@ -242,6 +242,8 @@ meta xcodegen "$(xcodegen --version 2>/dev/null | sed 's/Version: //' || echo �
 meta branch "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)"
 meta commit "$(git -C "$REPO" rev-parse --short HEAD)"
 meta commitFull "$(git -C "$REPO" rev-parse HEAD)"
+# 화면 테스트 돌리는 방식(1 동시, 0 차례). 다시 돌리기는 앞선 실행과 이것이 같을 때만 한다(verify_rerun.py).
+meta verifyParallel "$PARALLEL"
 dirty_state() {
   # 이 검증이 읽는 곳(ios, docs/ios_*.md, 다리 규격)에 커밋하지 않은 바뀜이나 추적하지 않는 파일이 있는지. 만들어지는 결과물은 뺀다.
   local changed
@@ -720,6 +722,11 @@ if ! want first034-16-18 || ! want first034-16-26 || ! want first034-17-26; then
   # 다시 돌리기에서 앞선 실행의 first034 결과를 하나라도 가져왔으면 나머지도 돌린다(건너뛴 것과 섞지 않는다).
   meta first034Mode run
   meta first034Reason "다시 돌리기에서 앞선 실행의 first034 결과를 이어 씀"
+elif [ -n "$RERUN_FROM" ] && [ -s "$OUT/rerun-first034-force.txt" ]; then
+  # 다시 돌리기에서 앞선 실행(같은 커밋)이 first034 를 돌려 실패했으면 건너뛰기 판단 없이 늘 돌린다(본 실패를 건너뜀으로 덮지 않는다).
+  meta first034Mode run
+  meta first034Reason "다시 돌리기에서 앞선 실행의 first034 실패($(tr '\n' ' ' < "$OUT/rerun-first034-force.txt" | sed 's/ *$//'))를 다시 돌림"
+  log "22. 첫 누름 재측정(first034)을 돌린다: 앞선 실행에서 실패한 갈래가 있어 건너뛰지 않는다"
 else
   decision=$(python3 -B "$IOS_DIR/scripts/verify_first034.py" decide "$REPO" "$XCODE_VERSION" "$XCODE_BUILD" "${LATEST#* }" "${IOS18#* }" 2>"$OUT/first034-decide.err") || decision=""
   first034_mode=$(printf '%s\n' "$decision" | sed -n 1p)

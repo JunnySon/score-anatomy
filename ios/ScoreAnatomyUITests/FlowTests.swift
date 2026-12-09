@@ -9,7 +9,7 @@ final class FlowTests: XCTestCase {
     }
 
     func testExampleAFlow() throws {
-        let handle = AppHandle(name: "flow")
+        let handle = AppHandle(name: "flow", animationsOff: true)
         handle.launch()
         let started = Date()
 

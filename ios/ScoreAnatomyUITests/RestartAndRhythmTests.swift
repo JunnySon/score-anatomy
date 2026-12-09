@@ -13,7 +13,7 @@ final class RestartTests: XCTestCase {
     }
 
     func testResumeAfterRestartKeepsTwelveAnswers() throws {
-        let handle = AppHandle(name: "restart-12")
+        let handle = AppHandle(name: "restart-12", animationsOff: true)
         handle.launch()
         handle.startExampleA()
         handle.enterAnswers(from: 1, to: 11)
@@ -42,7 +42,7 @@ final class RestartTests: XCTestCase {
     }
 
     func testGradedRecordSurvivesRestart() throws {
-        let handle = AppHandle(name: "restart-graded")
+        let handle = AppHandle(name: "restart-graded", animationsOff: true)
         handle.launch()
         handle.goToMarksWithExampleAnswers()
         let grade = handle.button("없어요, 채점하기")

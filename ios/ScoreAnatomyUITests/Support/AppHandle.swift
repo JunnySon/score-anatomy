@@ -27,8 +27,14 @@ final class AppHandle {
     /// 마지막으로 누른 키와 시각(연달아 같은 키를 누를 때 보호 시간을 넘기려고).
     var lastKeyLabel: String?
     var lastKeyTime = Date.distantPast
+    /// 켤 때 UIKit 애니메이션을 끌지(DEBUG 실행 인자 -SANoAnimations). 기본은 켜 둔 그대로다.
+    /// 시간이나 모양을 재지 않는 묶음(FlowTests, RestartTests, SmallScreenTests, StartScreenTests)만 true 로 켠다.
+    /// 누름 박자, 빠른 누름, 누르고 있는 두 번 누름, 확대, 표시 몸짓, 글자 크기, 모양 견주기(LookTests), 문서 캡처(CaptureTests)는
+    /// 화면이나 시간이 바뀔 수 있어 켜지 않는다.
+    let animationsOff: Bool
 
-    init(name: String) {
+    init(name: String, animationsOff: Bool = false) {
+        self.animationsOff = animationsOff
         let safe = name.replacingOccurrences(of: "[^A-Za-z0-9가-힣_-]", with: "-", options: .regularExpression)
         runDirectory = TestEnv.outDirectory.appendingPathComponent("runs", isDirectory: true)
             .appendingPathComponent("\(safe)-\(UUID().uuidString.prefix(8))", isDirectory: true)
@@ -42,6 +48,7 @@ final class AppHandle {
                          "-SAStoreDir", storeDirectory.path, "-SAProbeDir", probeDirectory.path]
         if !extra.contains("-SAExamURL") { arguments += ["-SAExamURL", ""] }
         if let seed { arguments += ["-SASeed", seed] }
+        if animationsOff { arguments += ["-SANoAnimations"] }
         app.launchArguments = arguments + extra
         app.launch()
         if waitForStart {

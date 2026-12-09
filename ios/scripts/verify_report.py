@@ -443,6 +443,9 @@ def metrics(out_dir):
 FIRST034 = (("first034-16-18", "iphone16", "ios18Runtime"), ("first034-16-26", "iphone16", "mainRuntime"),
             ("first034-17-26", "iphone17", "mainRuntime"))
 FIRST034_CASES = ("A", "Gkey", "Ggrade", "F", "mark-triple", "key-triple")
+# 22번 줄에 쓰는 건너뜀 표시. verify_first034.py 가 이 글이 든 문서를 기준으로 삼지 않는다(글을 바꾸면 거기도 바꿀 것).
+FIRST034_SKIP = "첫 누름 재측정(first034) 건너뜀"
+HELD_SKIPPED = "통과(첫 누름 재측정 건너뜀)"
 
 
 def first034_results(out_dir, label, device, version):
@@ -682,7 +685,16 @@ def held_result(out_dir, rows, env, held18, held26):
                         downs != expected or observed != expected or min(r.get("before", -1), r.get("after", -1)) <= 0):
                     missing.append(f"{title} {r.get('index')}회 증거 누락")
         details.append(f"{folder} {fmt_tests(tests)}")
-    for label, device, runtime_key in FIRST034:
+    # 첫 누름 재측정을 건너뛴 실행(verify.sh 의 SA_FIRST034, verify_first034.py). 건너뛴 것은 통과로 세지 않고 건너뜀으로 적는다.
+    # 스스로 건너뛴 것(기준 커밋 이후 관련 파일이 바뀌지 않음)은 22번을 막지 않고 결과를 "통과(첫 누름 재측정 건너뜀)"으로,
+    # 손으로 건너뛴 것(SA_FIRST034=0)은 "확인하지 못함"으로 한다.
+    first034_skipped = env.get("first034Mode") == "skip"
+    if first034_skipped:
+        base = env.get("first034Base") or "없음"
+        details.append(f"{FIRST034_SKIP}: {env.get('first034Reason', '?')}(기준 커밋 {base})")
+        if not env.get("first034Base"):
+            missing.append("first034 손으로 건너뜀")
+    for label, device, runtime_key in (() if first034_skipped else FIRST034):
         version = env.get(runtime_key)
         counts, zoom_failures, gaps, _ = first034_results(out_dir, label, device, version)
         bundle = Path(out_dir) / (label + ".xcresult")
@@ -705,7 +717,7 @@ def held_result(out_dir, rows, env, held18, held26):
             distribution = ", ".join(f"{k[7:]}개 {v}회" for k, v in sorted(c.items()) if k.startswith("inputs-"))
             details.append(f"{label}/{case} 원본 {c['rows']}/10, 확대 {c['zoom']}/{c['scaleRows']}, 초과 {c['over']}/{c['rows']}, "
                            f"대상 입력 분포 {distribution or '미확인'}, 실제 누름보다 적은 입력 {c['less']}회, 끝 상태 차이 {c['wrongEnd']}회")
-    status = "실패" if failures else "확인하지 못함" if missing else "통과"
+    status = "실패" if failures else "확인하지 못함" if missing else HELD_SKIPPED if first034_skipped else "통과"
     return status, ". ".join(details + failures + missing) + ". 시도별 기록: " + env.get("heldPath", "docs/ios_누름기록/verify")
 
 
@@ -946,7 +958,8 @@ def cmd_render(out_dir, doc_path):
         "두 기기에서 표시 칸과 답 키의 첫 두 번과 세 번을 10번씩, 세 대상의 0.29초 누름을 32번씩 측정. "
         "기존 두 기기와 3-1 세 기기 모두 시작 배율 대비 앞뒤 및 resize 최고 배율이 조금이라도 오른 회차 0. "
         "3-1은 여섯 조건을 각 10회 측정. "
-        "전용 XCTest 통과와 원본 증거가 필요하며 DOM 요소별/저장 답별 초과 및 확대는 모두 0회. 입력 부족과 끝 상태 차이는 기록")
+        "전용 XCTest 통과와 원본 증거가 필요하며 DOM 요소별/저장 답별 초과 및 확대는 모두 0회. 입력 부족과 끝 상태 차이는 기록. "
+        "3-1은 전체 통과한 기준 커밋 이후 관련 파일이 바뀌지 않았으면 건너뛰고 건너뜀과 기준 커밋을 적음(손으로 건너뛰면 확인하지 못함)")
 
     lines = []
     lines.append("# iOS 앱 껍데기 검증 결과")
@@ -981,7 +994,7 @@ def cmd_render(out_dir, doc_path):
         overlap = " 동시에 돈 묶음의 걸린 시간은 다른 시뮬레이터가 함께 돌 때 잰 것이에요. 박자, 빠른 누름, 글자 크기, 다리 테스트와 22번 누름 측정은 다른 실행과 겹치지 않아요." if env["verifyMode"].startswith("동시") else ""
         lines.append(f"- 화면 테스트 돌리는 방식: {env['verifyMode']}.{overlap}")
     if rerun:
-        again = [v.get("lane", "?") for v in rerun.get("lanes", []) if v.get("state") != "가져옴"]
+        again = [v.get("lane", "?") for v in rerun.get("lanes", []) if v.get("state") == "다시 돌림"]
         lines.append(f"- 다시 돌린 갈래: {', '.join(again) or '없음'}(이번 실행 {rerun.get('this', '?')}, 시작 {env.get('startedAt', '?')}). 나머지 갈래는 앞선 실행의 결과를 가져왔어요. 두 실행 모두 커밋 {rerun.get('commit', '?')}, 커밋하지 않은 바뀜 없음, 같은 Xcode 와 런타임이에요.")
     lines.append(f"- 데스크톱 폴더 대응: 테스트 빌드에만 링커 설정 `-Wl,-S`(디버그 맵 빼기)를 덧붙였어요. 테스트 바이너리의 디버그 맵 항목 {env.get('testDebugMapEntries', '?')}개(0이어야 해요). 이유는 docs/ios_결정기록.md 에 있어요. 앱 코드와 프로젝트 설정은 그대로예요.")
     lines.append("")
@@ -1002,7 +1015,7 @@ def cmd_render(out_dir, doc_path):
             if v.get("state") == "가져옴":
                 lines.append(f"| {name} | 가져옴 | {v.get('from', '?')} | {v.get('startedAt', '?')} | 통과 |")
             else:
-                lines.append(f"| {name} | 다시 돌림 | {rerun.get('this', '?')} | {env.get('startedAt', '?')} | {esc(str(v.get('previous', '?'))[:300])} |")
+                lines.append(f"| {name} | {v.get('state', '?')} | {rerun.get('this', '?')} | {env.get('startedAt', '?')} | {esc(str(v.get('previous', '?'))[:300])} |")
         if look_debug_ui:
             lines.append("")
             lines.append("main 을 가져오고 Release 모양을 다시 돌려서, 견줄 Debug 모양(LookTests)을 Release 바로 앞에서 새로 찍었어요(look-debug). 15번은 그 둘로 판정했어요.")
@@ -1179,7 +1192,7 @@ def cmd_render(out_dir, doc_path):
     with open(doc_path, "w", encoding="utf-8") as f:
         f.writelines(line + "\n" for line in guarded)
     print(json.dumps({"items": [(i["no"], i["status"]) for i in items]}, ensure_ascii=False))
-    sys.exit(0 if not total_fail and held_status == "통과" else 1)
+    sys.exit(0 if not total_fail and held_status in ("통과", HELD_SKIPPED) else 1)
 
 
 def esc(text):

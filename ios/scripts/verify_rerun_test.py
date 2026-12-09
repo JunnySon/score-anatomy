@@ -123,6 +123,21 @@ class PlanTest(unittest.TestCase):
         self.save_env()
         self.refused("끝까지 돌지 않은")
 
+    def test_skipped_first034_is_decided_again(self):
+        # 앞선 실행이 first034 를 건너뛰었으면 가져오지도 다시 돌릴 갈래로 세지도 않는다(이번 실행이 다시 정한다).
+        self.env["first034Mode"] = "skip"
+        self.env["seExit"] = "65"
+        self.save_env()
+        lanes = self.plan()
+        self.assertEqual(lanes["first034-16-26"]["state"], "다시 판단")
+        self.assertEqual(lanes["se"]["state"], "다시 돌림")
+        self.env["seExit"] = "0"
+        self.save_env()
+        # first034 말고 모두 통과했으면 다시 돌릴 갈래가 없다.
+        held = os.path.join(self.prev, "runs")
+        self.assertFalse(os.path.exists(held))
+        self.refused("다시 돌릴 갈래가 없어요")
+
     def test_dirty_now_is_refused(self):
         self.now["dirty"] = "yes"
         write(os.path.join(self.out, "meta.json"), self.now)

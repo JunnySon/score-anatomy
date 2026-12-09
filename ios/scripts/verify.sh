@@ -212,8 +212,10 @@ power_state() {
 }
 meta power "$(power_state)"
 meta macos "$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
-meta xcodeVersion "$(xcodebuild -version | head -1 | sed 's/Xcode //')"
-meta xcodeBuild "$(xcodebuild -version | tail -1 | sed 's/Build version //')"
+XCODE_VERSION=$(xcodebuild -version | head -1 | sed 's/Xcode //')
+XCODE_BUILD=$(xcodebuild -version | tail -1 | sed 's/Build version //')
+meta xcodeVersion "$XCODE_VERSION"
+meta xcodeBuild "$XCODE_BUILD"
 meta sdk "iphonesimulator $(xcodebuild -version -sdk iphonesimulator SDKVersion 2>/dev/null) ($(xcodebuild -version -sdk iphonesimulator ProductBuildVersion 2>/dev/null))"
 meta xcodegen "$(xcodegen --version 2>/dev/null | sed 's/Version: //' || echo 없음)"
 meta branch "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)"
@@ -618,8 +620,30 @@ run_first034() {
   fi
   "${REPORT[@]}" first034 "$OUT" "$label" "$device" "$version"
 }
+# 첫 누름 재측정(first034 셋, 약 28분)은 필요할 때만 돈다(ios/scripts/verify_first034.py). SA_FIRST034=1 이면 늘, 0 이면 늘 건너뛴다.
+# 그 밖에는 HEAD 에 커밋된 결과 문서의 커밋(전체 통과, first034 를 실제로 돌림)부터 관련 파일이 하나도 바뀌지 않았을 때만 건너뛴다.
+# 모르면 돈다. 건너뛰면 22번에 건너뜀과 까닭, 기준 커밋을 적는다(손으로 건너뛰면 22번은 확인하지 못함).
+FIRST034_RUN=1
+if ! want first034-16-18 || ! want first034-16-26 || ! want first034-17-26; then
+  # 다시 돌리기에서 앞선 실행의 first034 결과를 하나라도 가져왔으면 나머지도 돌린다(건너뛴 것과 섞지 않는다).
+  meta first034Mode run
+  meta first034Reason "다시 돌리기에서 앞선 실행의 first034 결과를 이어 씀"
+else
+  decision=$(python3 -B "$IOS_DIR/scripts/verify_first034.py" decide "$REPO" "$XCODE_VERSION" "$XCODE_BUILD" "${LATEST#* }" "${IOS18#* }" 2>"$OUT/first034-decide.err") || decision=""
+  first034_mode=$(printf '%s\n' "$decision" | sed -n 1p)
+  meta first034Mode "${first034_mode:-run}"
+  meta first034Reason "$(printf '%s\n' "$decision" | sed -n 2p)"
+  meta first034Base "$(printf '%s\n' "$decision" | sed -n 3p)"
+  if [ "$first034_mode" = skip ]; then
+    FIRST034_RUN=0
+    log "22. 첫 누름 재측정(first034)을 건너뛴다: $(printf '%s\n' "$decision" | sed -n 2p)"
+  else
+    log "22. 첫 누름 재측정(first034)을 돌린다: $(printf '%s\n' "$decision" | sed -n 2p)"
+  fi
+fi
 for label in first034-16-18 first034-16-26 first034-17-26; do
   [ "$gesture_stop" = 0 ] || break
+  [ "$FIRST034_RUN" = 1 ] || break
   case "$label" in
     first034-16-18) run_first034 "$label" iphone16 iPhone-16 "$IOS18" "$I18" ;;
     first034-16-26) run_first034 "$label" iphone16 iPhone-16 "$LATEST" "" ;;

@@ -626,6 +626,27 @@ class RenderTest(unittest.TestCase):
         self.assertIn("| 15 | 추가: Release 와 Debug 의 화면 모양(3-3) | 통과 |", text)
         self.assertIn("| 화면(Debug 모양, 다시 찍음) | LookTests.testTapThroughScreens | iphone17 | Passed | 1.0 |", text)
 
+    def test_first034_skip_is_written_and_not_passed(self):
+        # 스스로 건너뛴 first034 는 22번에 건너뜀과 기준 커밋으로 적히고 결과는 "통과(첫 누름 재측정 건너뜀)", 손으로 건너뛰면 확인하지 못함.
+        meta_path = os.path.join(self.dir, "meta.json")
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+        for name in ("held18", "held26"):
+            meta[name + "Exit"] = "0"
+        meta.update({"first034Mode": "skip", "first034Reason": "기준 커밋 096d9c8 이후 관련 파일이 바뀌지 않음", "first034Base": "096d9c8"})
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False)
+        status, detail = vr.held_result(self.dir, [], meta, {}, {})
+        self.assertIn("첫 누름 재측정(first034) 건너뜀: 기준 커밋 096d9c8 이후 관련 파일이 바뀌지 않음(기준 커밋 096d9c8)", detail)
+        self.assertNotIn("first034-16-18/", detail)
+        self.assertNotEqual(status, "통과")
+        meta["first034Base"] = ""
+        status, detail = vr.held_result(self.dir, [], meta, {}, {})
+        self.assertEqual(status, "확인하지 못함")
+        self.assertIn("first034 손으로 건너뜀", detail)
+        text, _, _ = self.render()
+        self.assertIn("첫 누름 재측정(first034) 건너뜀", text)
+
     def test_line_breaks_in_data_are_guarded(self):
         # json.dumps(ensure_ascii=False) 는 U+2028 을 그대로 두고 render 는 splitlines 로 줄을 나눈다. 막기는 나눈 줄을 봐야 한다.
         with open(os.path.join(self.dir, "runs", "main", "metrics.jsonl"), "a", encoding="utf-8") as f:

@@ -205,6 +205,10 @@ def plan(prev, out, main_version, ios18_version):
     prev_lanes = {v.get("lane"): v for v in vr.load(prev / "lanes.json", {}).get("lanes", [])}
     lanes = {}
     for lane in LANES:
+        if lane.startswith("first034-") and env.get("first034Mode") == "skip":
+            # 앞선 실행이 첫 누름 재측정을 건너뛰었으면 가져올 것도, 실패한 것도 없다. 이번 실행이 다시 정한다(verify_first034.py).
+            lanes[lane] = {"state": "다시 판단", "previous": "건너뜀: " + str(env.get("first034Reason", "?"))}
+            continue
         failure = lane_failure(prev, env, lane)
         if failure is None:
             origin = prev_lanes.get(lane, {})
@@ -216,7 +220,7 @@ def plan(prev, out, main_version, ios18_version):
     # main 을 다시 돌리면 Debug 모양(look/Debug)이 새로 찍히므로 그것과 견주는 Release 모양도 다시 돈다.
     if lanes["main"]["state"] != "가져옴" and lanes["release"]["state"] == "가져옴":
         lanes["release"] = {"state": "다시 돌림", "previous": "통과했지만 main 을 다시 돌려 Debug 모양과 다시 견줌"}
-    rerun = [lane for lane, info in lanes.items() if info["state"] != "가져옴"]
+    rerun = [lane for lane, info in lanes.items() if info["state"] == "다시 돌림"]
     if not rerun:
         raise Refuse(f"{prev.name} 의 갈래가 모두 통과했어요. 다시 돌릴 갈래가 없어요")
     meta = {}
@@ -252,7 +256,7 @@ def plan(prev, out, main_version, ios18_version):
         if info["state"] == "가져옴":
             print(f"가져옴: {lane} ({info['from']}, 시작 {info['startedAt']})")
         else:
-            print(f"다시 돌림: {lane} (앞선 실행에서 {info['previous']})")
+            print(f"{info['state']}: {lane} (앞선 실행에서 {info['previous']})")
 
 
 def main():

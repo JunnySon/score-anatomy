@@ -38,6 +38,9 @@ xcodebuild -project ios/ScoreAnatomy.xcodeproj -scheme ScoreAnatomy -configurati
 | `scripts/verify.sh` | 자동 검증 전체. 결과는 docs/ios_검증결과.md |
 | `scripts/verify_report.py` | verify.sh 의 도우미. 테스트 결과를 읽고, 소스와 앱 꾸러미를 검사하고, docs/ios_검증결과.md 를 써요. 결과 문서에 옮기는 자료의 물결표는 GitHub 에서 취소선이 되지 않게 막아요 |
 | `scripts/verify_report_test.py` | verify_report.py 가 결과 문서를 쓰는 규칙(범위 쓰기, 물결표 막기, 가짜 결과 폴더로 render 전체)의 단위 테스트(빌드 없이). macOS 의 cmark-gfm 0.29.0.gfm.13(`/usr/lib/libcmark-gfm.dylib`, 시스템 라이브러리 캐시에 있어 ls 로는 보이지 않아도 열려요)을 열 수 있으면, 그것으로 그려 취소선이 없는지와 줄의 보이는 글자, 표 칸, 링크가 그대로인지도 봐요(못 열면 GfmTest 를 건너뛰고, 다른 시험은 그려 보는 확인만 빼고 돌아요). verify.sh 는 부르지 않아요. 혼자 돌릴 때는 `python3 -B ios/scripts/verify_report_test.py` |
+| `scripts/verify_rerun.py` | verify.sh 의 도우미. `SA_VERIFY_RERUN` 에서 앞선 결과 폴더를 이어 써도 되는지 보고, 갈래마다 통과와 실패를 가려 다시 돌릴 갈래를 골라요. 단위 테스트는 `verify_rerun_test.py` |
+| `scripts/verify_first034.py` | verify.sh 의 도우미. 22번의 첫 누름 재측정(first034 셋)을 돌릴지 정해요(`SA_FIRST034`). 단위 테스트는 `verify_first034_test.py` |
+| `scripts/verify_quick.py` | verify.sh 의 도우미. `SA_VERIFY_QUICK=1` 에서 origin/main 부터 바뀐 화면 테스트 파일의 묶음을 골라요. 단위 테스트는 `verify_quick_test.py` |
 | `scripts/sync_version.py` | 앱 버전(project.yml 의 MARKETING_VERSION)을 웹 묶음의 버전(manifest.json 의 version)에 맞춰요. `--check` 는 견주기만 해요 |
 | `scripts/exam_key.py` | 빌드 단계가 불러요. exam-data/public-key.txt 를 앱에 넣고, Release 앱에 테스트 전용 키가 있으면 빌드를 실패시켜요. Release 로 시험용 빌드(build-for-testing)를 할 때는 빌드 설정 `SA_KEY_SCAN_TEST_BUILD=YES` 를 줘요(verify.sh 가 줘요) |
 | `scripts/exam_key_test.py` | exam_key.py 의 검사 규칙 단위 테스트(빌드 없이). verify 19번이 빌드 단계와 같은 Xcode 의 python3 로 돌려요. 혼자 돌릴 때는 `xcrun python3 -B ios/scripts/exam_key_test.py` |
@@ -63,6 +66,22 @@ caffeinate -dims ios/scripts/verify.sh
 
 - 시뮬레이터를 새로 만들어(이름이 `SA검증-` 으로 시작) 빌드, 단위 테스트, 화면 테스트, 정적 검사, 캡처를 모두 돌리고 끝나면 그 시뮬레이터를 지워요. 시험 서버도 켰다가 꺼요. 걸린 시간은 docs/ios_검증결과.md 의 실행 시각에 적혀요.
 - 화면 테스트는 기본으로 두 갈래로 동시에 돌아요(iPhone 17 하나, 그리고 iPhone SE 3세대와 iPad 와 iOS 18 의 iPhone 16 을 차례로). 두 갈래는 시험 서버를 따로 켜요. 박자, 빠른 누름, 글자 크기, 다리 테스트와 22번 누름 측정, Release 화면 테스트는 동시 실행이 끝난 뒤 다른 실행과 겹치지 않게 하나씩 돌아요. 예전처럼 모두 하나씩 차례로 돌릴 때는 앞에 `SA_VERIFY_PARALLEL=0` 을 붙여요([결정기록 11장](../docs/ios_결정기록.md#11-verify-의-동시-실행2026-12-07)).
+- 시간을 줄이는 선택지가 셋 있어요([결정기록 12장](../docs/ios_결정기록.md#12-verify-를-빨리-돌리는-선택지2026-12-09)). 어느 것도 판정 기준을 바꾸지 않아요.
+  - 빠른 확인. 전체 verify 앞에 고친 곳을 먼저 볼 때 씁니다. iPhone 17 과 SE 에서 Debug 테스트 빌드, 단위 테스트, 박자를 재지 않는 화면 테스트, origin/main 부터 바뀐 화면 테스트 파일의 묶음만 돌려요. 결과는 결과 폴더의 `quick.md` 에만 쓰고 docs 는 건드리지 않아요. 걸리는 시간은 아직 재지 않았어요. 병합 조건(전체 verify 통과)을 채우지 않아요.
+
+    ```bash
+    SA_VERIFY_QUICK=1 caffeinate -dims ios/scripts/verify.sh
+    ```
+
+  - 실패한 갈래만 다시 돌리기. 앞선 전체 verify 의 결과 폴더를 주면 그 실행에서 통과한 갈래(빌드, 단위, 화면 테스트 묶음마다)의 결과를 가져오고 실패한 갈래만 다시 돌려 합친 결과로 docs/ios_검증결과.md 를 써요. 커밋이 같고, 앞선 실행과 지금 작업 트리에 커밋하지 않은 바뀜이 없고, 맥과 Xcode 와 런타임이 같고, 앞선 실행이 끝까지 돌았고 제스처 중단이 없었을 때만 해요. 아니면 시뮬레이터를 만들기 전에 까닭을 적고 종료 코드 2로 멈춰요. 결과 문서의 결론 줄과 "다시 돌린 갈래" 절에 갈래마다 어느 실행의 결과인지 적혀요. 빠른 확인과 함께 쓰지 않아요.
+
+    ```bash
+    SA_VERIFY_RERUN=ios/build/verify/run-날짜-시각.임의 SA_KEEP_DOC_CAPTURES=1 caffeinate -dims ios/scripts/verify.sh
+    ```
+
+    합친 결과가 병합 조건(병합할 머리에서 전체 verify 통과)을 채우는지는 사람이 정해요. 정하기 전에는 처음부터 돌린 전체 verify 를 기준으로 봐요.
+  - 첫 누름 재측정(22번의 first034 셋, 2026-12-08 실행에서 28분)은 기본으로 필요할 때만 돌아요. HEAD 에 커밋된 docs/ios_검증결과.md 가 전체 통과이고 그 커밋 뒤로 측정에 닿는 파일(앱 코드, 웹 묶음, 누름 테스트와 Support, 프로젝트, verify 스크립트, 누름과 확대에 닿는 웹 소스)이 하나도 바뀌지 않았을 때만 건너뛰고, 모르거나 어긋나면 돌려요. 건너뛰면 22번 줄에 "통과(첫 누름 재측정 건너뜀)"과 기준 커밋이 적혀요. `SA_FIRST034=1` 이면 늘 돌리고, `SA_FIRST034=0` 이면 늘 건너뛰되 22번을 확인하지 못함으로 두고 종료 코드 1이에요.
+- 시간이나 모양을 재지 않는 화면 테스트(FlowTests, RestartTests, SmallScreenTests, StartScreenTests)만 DEBUG 실행 인자 `-SANoAnimations` 로 UIKit 애니메이션을 끄고 돌아요. 박자, 빠른 누름, 누름 측정, 모양 비교, 캡처 테스트는 그대로 애니메이션을 켜고 돌아요.
 - 도는 동안 맥이 잠들면 화면 테스트가 멈춰 실패해요. 전원 어댑터를 꽂고 덮개를 연 채로, 위처럼 `caffeinate` 로 감싸 돌려요. 끝난 뒤 `pmset -g log | grep -E "Sleep|Wake"` 로 실행 시각 사이에 잠든 기록이 없는지 봐요(덮개가 닫히면 caffeinate 가 있어도 잠들어요).
 - 시작할 때 앱 버전이 웹 묶음 버전과 다르면 아무것도 돌리지 않고 멈춰요(5장).
 - 결과는 [docs/ios_검증결과.md](../docs/ios_검증결과.md) 에 써요. 로그와 테스트 결과 묶음은 실행마다 새로 만드는 결과 폴더 `ios/build/verify/run-날짜-시각.임의`(예: `run-20261205-012443.HG8yoy`, 커밋하지 않음)에, 누름 원본(3-2 되풀이 재기의 이벤트 기록과 작업 지시서 5의 3-1 첫 누름 기록)은 이름이 같은 `docs/ios_누름기록/verify/run-날짜-시각.임의` 에 남아요. 결과 폴더의 경로는 시작할 때 `결과 폴더:` 줄에 나와요.

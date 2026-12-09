@@ -95,6 +95,8 @@ class DecideTest(unittest.TestCase):
         self.record(doc(self.base))
         self.assertEqual(vf.decide(self.repo, "26.5", "17F1", "26.4.1", "18.4")[0], "run")
         self.assertEqual(vf.decide(self.repo, "26.4.1", "17E202", "26.5", "18.4")[0], "run")
+        # 문서의 26.4.1 과 지금 26.4 는 다른 런타임이다(부분 문자열로 같다고 보지 않는다).
+        self.assertEqual(vf.decide(self.repo, "26.4.1", "17E202", "26.4", "18.4")[0], "run")
 
     def test_force(self):
         self.record(doc(self.base))

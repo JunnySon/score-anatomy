@@ -69,7 +69,9 @@ def base_from_doc(text, xcode, xcode_build, main_rt, ios18_rt):
     if f"Xcode {xcode}(빌드 {xcode_build})" not in mac:
         return None, "그 실행과 Xcode 가 다름"
     sims = next((l for l in lines if l.startswith("- 시뮬레이터")), "")
-    if not main_rt or not ios18_rt or f"iOS {main_rt}" not in sims or f"iOS {ios18_rt}" not in sims:
+    # 버전을 뽑아 정확히 견준다(부분 문자열로 보면 18.4 가 18.4.1 에 들어 있어 같은 런타임으로 잘못 본다).
+    versions = re.findall(r"iOS (\d+(?:\.\d+)*)", sims)
+    if not main_rt or not ios18_rt or main_rt not in versions or ios18_rt not in versions:
         return None, "그 실행과 런타임이 다름"
     return commit.group(1), None
 

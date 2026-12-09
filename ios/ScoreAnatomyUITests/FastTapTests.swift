@@ -359,9 +359,9 @@ final class FastTapTests: XCTestCase {
     /// 웹 0.3.5 는 앞 click 뒤 0.4초 안에 시작한 누름의 click 이 오지 않으면 채운다. 0.4초 간격은 채울 수 있고, 0.5초 간격은 첫 누름을
     /// 0.1초쯤 넘게 누르고 있었을 때만 채운다. 그래서 두 간격의 "채움 0" 기대를 이 셋으로 바꿨다. 웹이 채우지 않는 범위에서 click 이
     /// 빠지면 입력이 실제로 빠진 것이라 기준 1에서 실패한다.
-    /// 판정 전에 이벤트 열과 센 값을 metrics.jsonl 에 남긴다. 돌려주는 값은 채운 수다.
+    /// 판정 전에 이벤트 열과 센 값을 metrics.jsonl 에 남긴다. 돌려주는 값은 채운 수와, 웹이 받은 이벤트로 센 손가락 click 이 오지 않은 누름 수다.
     private func intervalCase(_ handle: AppHandle, name: String, target: String, result: () -> String, ended: () -> Bool,
-                              send: () throws -> Void) throws -> Int {
+                              send: () throws -> Void) throws -> (filled: Int, missing: Int) {
         let before = handle.runCounts() ?? (-1, -1)
         TapTimeline.beginHeld(handle)
         try send()
@@ -387,7 +387,7 @@ final class FastTapTests: XCTestCase {
         XCTAssertEqual(trial.entered, trial.presses, "\(name): 들어간 입력 수가 누른 수와 같다: \(events.sequence)")
         XCTAssertEqual(filled, missing, "\(name): 웹이 채운 수가 손가락 click 이 오지 않은 누름 수와 같다(다 왔으면 0): \(events.sequence)")
         XCTAssertFalse(over, "\(name): 누른 수보다 많이 들어간 요소가 없다: \(events.sequence)")
-        return filled
+        return (filled, missing)
     }
 
     func testIntervalsWhileMeasuring() throws {
@@ -395,14 +395,18 @@ final class FastTapTests: XCTestCase {
         handle.launch(extra: ["-SAEventLog"])
         startMeasurement(handle)
 
-        // 측정 중 답 키를 아주 빠르게 두 번: 1번과 2번에 3이 들어가 지금 칸이 3번이 된다. 둘째 click 이 오지 않아 채운 누름이 1 늘어난다.
+        // 측정 중 답 키를 아주 빠르게 두 번: 1번과 2번에 3이 들어가 지금 칸이 3번이 된다.
+        // 손가락 click 이 하나만 오면(지금까지 대부분) 웹이 하나를 채워 채운 누름이 1 늘고, 둘 다 오면 채우지 않는다.
+        // 어느 쪽인지는 WebKit 이 아주 빠른 두 번 누름을 어떻게 넘기느냐에 달려 있어 고정된 1을 기대하지 않는다
+        // (2026-12-08 실행의 iPhone 17, iOS 26.4 표시 칸에서 click 이 둘 다 와 채운 누름 0, 같은 실행의 iOS 18.4 는 1).
         Thread.sleep(forTimeInterval: 0.6)
-        let keyFilled = try intervalCase(handle, name: "측정 중 답 키 아주 빠르게(doubleTap)", target: "아주 빠르게",
+        let keyCase = try intervalCase(handle, name: "측정 중 답 키 아주 빠르게(doubleTap)", target: "아주 빠르게",
                                          result: { "채운 누름 \(handle.runCounts()?.filled ?? -1), 버린 누름 \(handle.runCounts()?.discarded ?? -1), 답 \(self.sortedAnswers(handle))" },
                                          ended: { handle.nowNumber(3).waitForExistence(timeout: 3) && self.stored(handle) { handle.answerMap() == [1: 3, 2: 3] } }) {
             handle.key("3").doubleTap()
         }
-        XCTAssertEqual(keyFilled, 1, "답 키의 아주 빠른 두 번 누름에서 채운 누름 1")
+        XCTAssertEqual(keyCase.filled, keyCase.missing,
+                       "답 키의 아주 빠른 두 번 누름에서 채운 누름은 손가락 click 이 오지 않은 누름 수(\(keyCase.missing))")
 
         // 나머지 답을 넣고 표시 화면으로 간다.
         handle.enterAnswers(from: 3, to: 30)
@@ -424,7 +428,7 @@ final class FastTapTests: XCTestCase {
             let cell = handle.markCell(c.cell)
             handle.reveal(cell)
             XCTAssertTrue(cell.label.hasSuffix("표시 없음"), cell.label)
-            let filled = try intervalCase(handle, name: "측정 중 표시 칸 \(c.name)", target: c.target, result: { cell.label },
+            let outcome = try intervalCase(handle, name: "측정 중 표시 칸 \(c.name)", target: c.target, result: { cell.label },
                                           ended: { cell.label.hasSuffix("찍음") && self.stored(handle) { handle.storedMarks()[String(c.cell)] == "guess" } }) {
                 switch c.target {
                 case "아주 빠르게": cell.doubleTap()
@@ -433,7 +437,11 @@ final class FastTapTests: XCTestCase {
                 default: try TouchSynth.spacedTaps(at: center(cell), interval: 0.5)
                 }
             }
-            if c.target == "아주 빠르게" { XCTAssertEqual(filled, 1, "아주 빠른 두 번 누름에서 채운 누름 1") }
+            // 위 답 키와 같다: 채운 누름은 웹이 받은 이벤트로 센 손가락 click 이 오지 않은 누름 수다(0 또는 1, 고정된 1이 아니다).
+            if c.target == "아주 빠르게" {
+                XCTAssertEqual(outcome.filled, outcome.missing,
+                               "아주 빠른 두 번 누름에서 채운 누름은 손가락 click 이 오지 않은 누름 수(\(outcome.missing))")
+            }
         }
         let total = handle.runCounts()?.filled ?? -1
         for target in ["0.1초", "0.2초"] {

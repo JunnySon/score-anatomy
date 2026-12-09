@@ -15,6 +15,11 @@ import XCTest
 ///   3. 요소마다 각자의 자리에서 잘라 견준 화소: 채널 차이 8 넘는 화소가 0.5% 넘으면 다르다.
 ///   이름이 날짜나 시각만 다른 요소(두 실행 사이에 자정이 지남)는 그 상자 안의 화소를 1과 3에서 빼고 dateDiffers 에 적는다(자리와 크기는 2대로 본다).
 ///   기록 화면을 맨 아래까지 내린 것(08b)은 요소의 있고 없음만 본다. 결과는 SA_LOOK/compare.json 에 적고, 차이가 있으면 실패한다.
+/// - 화면 아래 안전 영역(홈 표시 막대가 그려지는 띠)의 화소는 1과 3에서 뺀다. 시스템이 그리는 막대라 앱의 두 구성과 상관없이
+///   한쪽 캡처에만 나올 수 있다(2026-12-08 실행: 모든 화면이 아래 띠 861pt 에서 866pt 사이의 6443화소만 달랐다). 띠의 높이는 짐작하지 않고
+///   Debug 실행에서 웹의 env(safe-area-inset-bottom) 으로 재어 safe-area.json 에 남기고 Release 실행이 읽는다(Release 에는 탐침이 없다).
+/// - XCUITest 가 웹뷰의 스크롤 막대(이름이 "수평 스크롤 막대", "수직 스크롤 막대"로 시작)를 요소로 내놓는데, 이것도 시스템이 그리는
+///   막대라 3(요소별 화소)에서 뺀다. 있고 없음, 자리와 크기는 2대로 본다. 웹이 그리는 요소는 모두 그대로 견준다.
 @MainActor
 final class LookTests: XCTestCase {
     static let screens = ["01-시작", "02-시험선택", "03-답입력", "04-입력확인", "05-표시", "06-점수해부", "07-계단", "08-기록", "08b-기록-아래"]
@@ -83,6 +88,7 @@ final class LookTests: XCTestCase {
         XCTAssertTrue(pick.waitForExistence(timeout: 20), "시작 화면")
         XCTAssertFalse(handle.button("이어서 보기").exists, "앞서 남은 기록이 없는 새 상태에서 시작한다")
         try shot(handle, "01-시작")
+        if config == "Debug" { try recordSafeBottom(handle) }
 
         pick.tap()
         XCTAssertTrue(handle.any("어떤 시험을 넣을까요?").waitForExistence(timeout: 8))
@@ -152,6 +158,37 @@ final class LookTests: XCTestCase {
         }
     }
 
+    /// Debug 실행에서 웹이 아는 아래 안전 영역 높이(pt)를 재어 남긴다. 숨긴 요소를 잠깐 붙였다 떼므로 화면은 바뀌지 않는다
+    /// (01 화면을 찍은 뒤에 잰다). 웹뷰는 화면 전체를 덮고(contentInsetAdjustmentBehavior .never) 배율 1이라 CSS px 이 pt 와 같다.
+    private func recordSafeBottom(_ handle: AppHandle) throws {
+        let value = handle.evaluate("""
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)';
+        document.body.appendChild(probe);
+        const safe = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+        probe.remove();
+        return { safe, innerHeight };
+        """) as? [String: Any] ?? [:]
+        let safe = (value["safe"] as? NSNumber)?.doubleValue
+        XCTAssertNotNil(safe, "아래 안전 영역 높이를 재야 한다")
+        let data = try JSONSerialization.data(withJSONObject: ["safeBottom": safe ?? -1, "innerHeight": value["innerHeight"] ?? -1], options: [.sortedKeys])
+        try FileManager.default.createDirectory(at: folder(config), withIntermediateDirectories: true)
+        try data.write(to: folder(config).appendingPathComponent("safe-area.json"))
+    }
+
+    /// Debug 실행이 잰 아래 안전 영역 높이(pt). 없거나 읽지 못하면 nil(그때는 띠를 빼지 않고 그대로 견준다).
+    private func loadSafeBottom() -> CGFloat? {
+        guard let data = try? Data(contentsOf: folder("Debug").appendingPathComponent("safe-area.json")),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let safe = (json["safeBottom"] as? NSNumber)?.doubleValue, safe >= 0 else { return nil }
+        return CGFloat(safe)
+    }
+
+    /// 시스템이 그리는 스크롤 막대 요소(웹 내용이 아니다).
+    private static func isScrollIndicator(_ label: String) -> Bool {
+        label.hasPrefix("수평 스크롤 막대") || label.hasPrefix("수직 스크롤 막대")
+    }
+
     // MARK: 견주기(Release 실행에서)
 
     private struct Item {
@@ -203,8 +240,11 @@ final class LookTests: XCTestCase {
     }
 
     /// 같은 요소를 각자의 자리에서 잘라 견준다. 채널 차이가 8 넘는 화소의 비율과 가장 큰 차이.
-    private func pixelDifference(_ a: PixelGrid, _ fa: CGRect, _ b: PixelGrid, _ fb: CGRect) -> (ratio: Double, max: Int) {
+    /// skip(pt, 화면에 고정된 자리) 안에 드는 화소는 어느 쪽 캡처에서든 견주지 않는다.
+    private func pixelDifference(_ a: PixelGrid, _ fa: CGRect, _ b: PixelGrid, _ fb: CGRect, skip: [CGRect] = []) -> (ratio: Double, max: Int) {
         let scale = a.scale
+        let holes = skip.map { CGRect(x: $0.minX * scale, y: $0.minY * scale, width: $0.width * scale, height: $0.height * scale) }
+        let inHole = { (x: Int, y: Int) in holes.contains { $0.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)) } }
         let w = Int(min(fa.width, fb.width) * scale), h = Int(min(fa.height, fb.height) * scale)
         guard w > 2, h > 2 else { return (0, 0) }
         let ax = Int(fa.minX * scale), ay = Int(fa.minY * scale), bx = Int(fb.minX * scale), by = Int(fb.minY * scale)
@@ -213,6 +253,7 @@ final class LookTests: XCTestCase {
             for x in 0..<w {
                 let p = (ax + x, ay + y), q = (bx + x, by + y)
                 guard p.0 >= 0, p.1 >= 0, q.0 >= 0, q.1 >= 0, p.0 < a.width, p.1 < a.height, q.0 < b.width, q.1 < b.height else { continue }
+                if inHole(p.0, p.1) || inHole(q.0, q.1) { continue }
                 let d = PixelGrid.distance(a.rgb(x: p.0, y: p.1), b.rgb(x: q.0, y: q.1))
                 worst = max(worst, d)
                 if d > 8 { differ += 1 }
@@ -225,6 +266,10 @@ final class LookTests: XCTestCase {
     private func compareWithDebug(window: CGRect) throws {
         var report: [[String: Any]] = []
         var problems: [String] = []
+        // 아래 안전 영역의 띠(홈 표시 막대 자리). Debug 실행이 잰 값을 쓰고, 없으면 빼지 않는다.
+        let safeBottom = loadSafeBottom()
+        let homeStrip = safeBottom.map { CGRect(x: window.minX, y: window.maxY - $0, width: window.width, height: $0) }
+        let systemHoles = homeStrip.map { [$0] } ?? []
         for name in Self.screens {
             let presenceOnly = name == "08b-기록-아래"
             let debug = try load("Debug", name, window: window), release = try load("Release", name, window: window)
@@ -258,7 +303,7 @@ final class LookTests: XCTestCase {
             // 그 상자 안의 화소는 화면 전체 화소에서도 요소별 화소에서도 견주지 않는다. 같은 날 돌리면 이름이 같아 그대로 엄하게 본다.
             var dated: [CGRect] = [], datedLabels: [String] = []
             var positionDiffs: [String] = [], sizeDiffs: [String] = [], pixelDiffs: [String] = []
-            var compared = 0
+            var compared = 0, skippedIndicators = 0
             var seen: [String: Int] = [:]
             for item in d where (rCount[item.key] ?? 0) > 0 {
                 let index = seen[item.key, default: 0]
@@ -281,11 +326,15 @@ final class LookTests: XCTestCase {
                     continue
                 }
                 guard window.contains(item.frame), window.contains(other.frame), !visibleDebugOnly.contains(where: { $0.frame.intersects(item.frame) }) else { continue }
-                let diff = pixelDifference(a, item.frame, b, other.frame)
+                if Self.isScrollIndicator(item.label) {
+                    skippedIndicators += 1
+                    continue
+                }
+                let diff = pixelDifference(a, item.frame, b, other.frame, skip: systemHoles)
                 compared += 1
                 if diff.ratio > 0.005 { pixelDiffs.append("\(text) \(String(format: "%.3f", diff.ratio)) 최대 \(diff.max)") }
             }
-            let full = fullDifference(a, b, height: cut, skip: dated)
+            let full = fullDifference(a, b, height: cut, skip: dated + systemHoles)
             if full > 30 { problems.append("\(name): 화면 전체 화소 차이 \(full)화소(위에서 \(Int(cut))pt 까지)") }
             if !positionDiffs.isEmpty { problems.append("\(name): 자리가 다른 요소 \(positionDiffs)") }
             if !sizeDiffs.isEmpty { problems.append("\(name): 크기가 다른 요소 \(sizeDiffs)") }
@@ -296,6 +345,8 @@ final class LookTests: XCTestCase {
             row["sizeDiffs"] = sizeDiffs
             row["pixelCompared"] = compared
             row["pixelDiffs"] = pixelDiffs
+            row["scrollIndicatorsSkipped"] = skippedIndicators
+            row["homeStripExcludedPt"] = safeBottom.map { Double($0) } ?? -1
             row["dateDiffers"] = datedLabels
             report.append(row)
         }

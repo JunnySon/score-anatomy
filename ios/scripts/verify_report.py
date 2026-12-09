@@ -845,7 +845,10 @@ def cmd_render(out_dir, doc_path):
         "모두 통과. 13개 항목 밖이지만 판정과 종료 코드에 넣는다")
 
     # 15 배포용 묶음의 모양(작업 지시서 3-2의 3-3)
-    look_debug = suite("LookTests")
+    # 다시 돌리기(SA_VERIFY_RERUN)에서 main 을 가져오고 Release 모양만 다시 돌리면, 견줄 Debug 모양을 바로 앞에서 새로 찍는다(look-debug).
+    # 그때는 그 결과로 판정한다(compare.json 이 견준 Debug 모양이 그것이다).
+    look_debug_ui = load(os.path.join(out_dir, "ui-look-debug.json"), {})
+    look_debug = suite("LookTests", tests_of(look_debug_ui)) if look_debug_ui else suite("LookTests")
     look_release = suite("LookTests", tests_of(load(os.path.join(out_dir, "ui-release-look.json"), {})))
     compare = load(os.path.join(out_dir, "look", "compare.json"), {})
     look_screens = compare.get("screens", [])
@@ -952,7 +955,9 @@ def cmd_render(out_dir, doc_path):
     unknown = [i for i in items if i["status"] == "확인하지 못함"]
     core = [i for i in items if i["no"] <= 13]
     extras_status = ", ".join(f"{i['no']}번 {i['status']}" for i in items if i["no"] > 13)
-    lines.append(f"결론: 13개 항목 가운데 통과 {sum(1 for i in core if i['status'] == '통과')}, 실패 {sum(1 for i in core if i['status'] == '실패')}, 확인하지 못함 {sum(1 for i in core if i['status'] == '확인하지 못함')}. 추가 확인은 {extras_status}. `ios/scripts/verify.sh` 가 {env.get('date', '?')}에 돌려 쓴 문서예요. 실제로 돌린 것만 통과로 셌고, 건너뛴 테스트나 빠진 결과는 통과로 세지 않았어요.")
+    rerun = load(os.path.join(out_dir, "lanes.json"), {})
+    rerun_note = f" 앞선 실행({rerun.get('previous', '?')})에서 통과한 갈래를 가져오고 실패한 갈래만 다시 돌려 합친 결과예요(아래 '다시 돌린 갈래')." if rerun else ""
+    lines.append(f"결론: 13개 항목 가운데 통과 {sum(1 for i in core if i['status'] == '통과')}, 실패 {sum(1 for i in core if i['status'] == '실패')}, 확인하지 못함 {sum(1 for i in core if i['status'] == '확인하지 못함')}. 추가 확인은 {extras_status}. `ios/scripts/verify.sh` 가 {env.get('date', '?')}에 돌려 쓴 문서예요. 실제로 돌린 것만 통과로 셌고, 건너뛴 테스트나 빠진 결과는 통과로 세지 않았어요.{rerun_note}")
     lines.append("")
     lines.append(f"- 맥: macOS {env.get('macos', '?')}, Xcode {env.get('xcodeVersion', '?')}(빌드 {env.get('xcodeBuild', '?')}), SDK {env.get('sdk', '?')}, XcodeGen {env.get('xcodegen', '?')}")
     dirty_note = ""
@@ -975,6 +980,9 @@ def cmd_render(out_dir, doc_path):
     if env.get("verifyMode"):
         overlap = " 동시에 돈 묶음의 걸린 시간은 다른 시뮬레이터가 함께 돌 때 잰 것이에요. 박자, 빠른 누름, 글자 크기, 다리 테스트와 22번 누름 측정은 다른 실행과 겹치지 않아요." if env["verifyMode"].startswith("동시") else ""
         lines.append(f"- 화면 테스트 돌리는 방식: {env['verifyMode']}.{overlap}")
+    if rerun:
+        again = [v.get("lane", "?") for v in rerun.get("lanes", []) if v.get("state") != "가져옴"]
+        lines.append(f"- 다시 돌린 갈래: {', '.join(again) or '없음'}(이번 실행 {rerun.get('this', '?')}, 시작 {env.get('startedAt', '?')}). 나머지 갈래는 앞선 실행의 결과를 가져왔어요. 두 실행 모두 커밋 {rerun.get('commit', '?')}, 커밋하지 않은 바뀜 없음, 같은 Xcode 와 런타임이에요.")
     lines.append(f"- 데스크톱 폴더 대응: 테스트 빌드에만 링커 설정 `-Wl,-S`(디버그 맵 빼기)를 덧붙였어요. 테스트 바이너리의 디버그 맵 항목 {env.get('testDebugMapEntries', '?')}개(0이어야 해요). 이유는 docs/ios_결정기록.md 에 있어요. 앱 코드와 프로젝트 설정은 그대로예요.")
     lines.append("")
     lines.append("| 번호 | 항목 | 결과 | 숫자 | 최소 기준 |")
@@ -982,6 +990,23 @@ def cmd_render(out_dir, doc_path):
     for i in items:
         lines.append(f"| {i['no']} | {i['title']} | {i['status']} | {esc(i['numbers'])} | {esc(i['criteria'])} |")
     lines.append("")
+    if rerun:
+        lines.append("## 다시 돌린 갈래")
+        lines.append("")
+        lines.append(f"`SA_VERIFY_RERUN` 으로 앞선 결과 폴더 {rerun.get('previous', '?')}(시작 {rerun.get('previousStartedAt', '?')})를 이어 썼어요. 갈래마다 결과를 낸 실행과 그 실행의 시작 시각이에요. 판정과 종료 코드는 합친 결과로 냈어요.")
+        lines.append("")
+        lines.append("| 갈래 | 결과 | 결과를 낸 실행 | 그 실행의 시작 시각 | 앞선 실행에서 |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for v in rerun.get("lanes", []):
+            name = v.get("lane", "?")
+            if v.get("state") == "가져옴":
+                lines.append(f"| {name} | 가져옴 | {v.get('from', '?')} | {v.get('startedAt', '?')} | 통과 |")
+            else:
+                lines.append(f"| {name} | 다시 돌림 | {rerun.get('this', '?')} | {env.get('startedAt', '?')} | {esc(str(v.get('previous', '?'))[:300])} |")
+        if look_debug_ui:
+            lines.append("")
+            lines.append("main 을 가져오고 Release 모양을 다시 돌려서, 견줄 Debug 모양(LookTests)을 Release 바로 앞에서 새로 찍었어요(look-debug). 15번은 그 둘로 판정했어요.")
+        lines.append("")
     lines.append("## 실기기와 제출용 빌드")
     lines.append("")
     lines.append("- 실제 아이폰에서 켜기, 서명한 빌드, Archive 와 App Store Connect 업로드: 확인하지 못함(서명 팀과 Apple 계정을 쓰지 않는다는 지시). 사람이 docs/ios_실기기_확인표.md 로 확인해요.")
@@ -995,7 +1020,7 @@ def cmd_render(out_dir, doc_path):
     main_dark_ui = load(os.path.join(out_dir, "ui-main-dark.json"), {})
     se_dark_ui = load(os.path.join(out_dir, "ui-se-dark.json"), {})
     release_look_ui = load(os.path.join(out_dir, "ui-release-look.json"), {})
-    for label, res in (("단위", unit), ("단위(iOS 18)", unit18), ("화면", main_ui), ("화면(박자, 혼자)", main_timing_ui), ("화면(어두운 화면)", main_dark_ui), ("화면", live), ("화면", se_ui), ("화면(어두운 화면)", se_dark_ui), ("화면", ipad_ui), ("화면(iOS 18)", ios18_ui), ("화면(iOS 18, 박자, 혼자)", ios18_timing_ui), ("화면(Release 모양)", release_look_ui), ("화면(Release)", release_ui), ("화면(3-2 기록, iOS 18)", held18_ui), ("화면(3-2 기록, iOS 26)", held26_ui)):
+    for label, res in (("단위", unit), ("단위(iOS 18)", unit18), ("화면", main_ui), ("화면(박자, 혼자)", main_timing_ui), ("화면(어두운 화면)", main_dark_ui), ("화면", live), ("화면", se_ui), ("화면(어두운 화면)", se_dark_ui), ("화면", ipad_ui), ("화면(iOS 18)", ios18_ui), ("화면(iOS 18, 박자, 혼자)", ios18_timing_ui), ("화면(Debug 모양, 다시 찍음)", look_debug_ui), ("화면(Release 모양)", release_look_ui), ("화면(Release)", release_ui), ("화면(3-2 기록, iOS 18)", held18_ui), ("화면(3-2 기록, iOS 26)", held26_ui)):
         for t in tests_of(res):
             dur = t.get("duration")
             lines.append(f"| {label} | {t['suite']}.{t['name']} | {res.get('device', '')} | {t['result']} | {dur:.1f} |" if isinstance(dur, (int, float)) else f"| {label} | {t['suite']}.{t['name']} | {res.get('device', '')} | {t['result']} | |")

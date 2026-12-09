@@ -32,6 +32,14 @@ TESTDATA_COPY=""
 # 묶음을 두 갈래로 동시에 돌리고, 박자와 빠른 누름 테스트, 누름 측정(22번), Release 화면 테스트는 그 뒤 혼자 돈다(docs/ios_결정기록.md 11장).
 PARALLEL=1
 [ "${SA_VERIFY_PARALLEL:-1}" = 0 ] && PARALLEL=0
+# SA_VERIFY_RERUN=<앞선 결과 폴더> 이면 그 실행에서 통과한 갈래(빌드, 단위, 화면 테스트 묶음마다)의 결과를 가져오고 실패한 갈래만
+# 다시 돌려 합친 결과로 문서를 쓴다. 같은 커밋, 커밋하지 않은 바뀜 없음, 같은 Xcode 와 런타임, 제스처 중단 없음일 때만 한다
+# (ios/scripts/verify_rerun.py 가 보고 아니면 거절한다). 문서의 "다시 돌린 갈래" 절에 갈래마다 어느 실행의 결과인지 적는다.
+RERUN_FROM="${SA_VERIFY_RERUN:-}"
+REUSED=""
+
+# 갈래를 이번에 돌려야 하는지(다시 돌리기에서 앞선 실행의 결과를 가져온 갈래면 아니다).
+want() { case " $REUSED " in *" $1 "*) return 1 ;; esac; return 0; }
 
 log() { printf '[verify %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 
@@ -151,6 +159,7 @@ run_ui() {
   # 이름, UDID, 기기 표시, 그다음은 -only-testing 대상들
   local label=$1 udid=$2 device=$3
   shift 3
+  want "$label" || { log "화면 테스트 $label 은 앞선 실행의 결과를 가져왔다"; return 0; }
   local dir="$OUT/runs/$label"
   mkdir -p "$dir"
   local args=()
@@ -209,6 +218,7 @@ meta sdk "iphonesimulator $(xcodebuild -version -sdk iphonesimulator SDKVersion 
 meta xcodegen "$(xcodegen --version 2>/dev/null | sed 's/Version: //' || echo 없음)"
 meta branch "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)"
 meta commit "$(git -C "$REPO" rev-parse --short HEAD)"
+meta commitFull "$(git -C "$REPO" rev-parse HEAD)"
 dirty_state() {
   # 이 검증이 읽는 곳(ios, docs/ios_*.md, 다리 규격)에 커밋하지 않은 바뀜이나 추적하지 않는 파일이 있는지. 만들어지는 결과물은 뺀다.
   local changed
@@ -291,6 +301,16 @@ LATEST_ID=${LATEST%% *}
 log "주 런타임: $LATEST"
 # 최소 버전(작업 지시서 4의 3-1): iOS 18.0. 이 맥에 있는 iOS 18 런타임(18.4)으로 돌려 판정에 넣는다(18.0~18.3 은 런타임이 없다).
 IOS18=$(runtime_for 18.4)
+if [ -n "$RERUN_FROM" ]; then
+  # 시뮬레이터를 만들기 전에 본다. 거절하면 아무것도 돌리지 않고 멈춘다.
+  log "다시 돌리기: 앞선 결과 폴더 ${RERUN_FROM%/}"
+  meta rerunOf "$(basename "${RERUN_FROM%/}")"
+  if ! python3 -B "$IOS_DIR/scripts/verify_rerun.py" plan "${RERUN_FROM%/}" "$OUT" "${LATEST#* }" "${IOS18#* }" 2>&1 | tee "$OUT/rerun-plan.txt"; then
+    log "다시 돌리기를 하지 않고 멈춘다(까닭은 위 줄, $OUT/rerun-plan.txt)"
+    exit 2
+  fi
+  REUSED=$(tr '\n' ' ' < "$OUT/rerun-reused.txt")
+fi
 if [ "$PARALLEL" = 1 ]; then
   # 만들고 켜기를 기기마다 따로 돌리고(하나에 1분 넘게 걸린다) 모두 끝나기를 기다린다. UDID 는 결과 폴더의 sim-이름 파일로 받는다.
   for spec in "MAIN:iPhone17:iPhone-17:$LATEST_ID" "SE:iPhoneSE3:iPhone-SE-3rd-generation:$LATEST_ID" \
@@ -319,6 +339,8 @@ meta mainRuntime "${LATEST#* }"
 meta simulators "iPhone 17, iPhone SE 3세대, iPad (A16) (iOS ${LATEST#* })$( [ -n "$I18" ] && echo ", iPhone 16 (iOS ${IOS18#* }, 최소 버전)")"
 
 # ---------------------------------------------------------------- 1. 빌드
+# 다시 돌리기에서 앞선 실행의 빌드 갈래(1번 빌드 셋과 19번 검사 빌드)를 가져왔으면 이 절을 건너뛴다. 화면 테스트에 쓸 테스트 빌드는 아래에서 늘 새로 한다.
+if want build; then
 log "1. Debug 빌드(처음부터)"
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$BUILD" clean build > "$OUT/build-debug.log" 2>&1 && meta debugBuild ok || meta debugBuild failed
 log "1. Release 빌드(처음부터)"
@@ -406,6 +428,9 @@ if [ "$(xcodegen --version 2>/dev/null)" = "Version: 2.47.0" ]; then
 else
   for n in Embedded Second UnknownFile Install UnlistedFolder TestBuildFlag; do meta "keytest$n" "확인하지 못함(XcodeGen 2.47.0 필요)"; done
 fi
+else
+  log "1, 19. 빌드 갈래는 앞선 실행의 결과를 가져왔다"
+fi
 
 # 21. 출시 준비(기록용): 아직 없는 것.
 missing=()
@@ -435,6 +460,7 @@ meta testDebugMapEntries "$debug_map_entries"
 log "2. 단위 테스트"
 run_unit() {
   local label=$1 udid=$2 device=$3
+  want "$label" || { log "$label 은 앞선 실행의 결과를 가져왔다"; return 0; }
   mkdir -p "$OUT/runs/$label"
   env "${EXAM_ENV[@]}" TEST_RUNNER_SA_OUT="$OUT/runs/$label" xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
     -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO -derivedDataPath "$BUILD" -resultBundlePath "$OUT/$label.xcresult" \
@@ -477,6 +503,7 @@ dark_capture() {
 
 # 7. 켜 둔 채 글자 크기를 바꾸면 fontScale 로 알리는지(시뮬레이터의 글자 크기를 이 스크립트가 바꾼다).
 live_font() {
+  want live || { log "7. 켜 둔 채 글자 크기 바꾸기(live)는 앞선 실행의 결과를 가져왔다"; return 0; }
   log "7. 켜 둔 채 글자 크기 바꾸기"
   local LIVE="$OUT/runs/live" LIVE_PID
   mkdir -p "$LIVE"
@@ -574,6 +601,11 @@ if [ "$gesture_stop" = 0 ]; then run_held held26 "$MAIN" iphone17; fi
 run_first034() {
   local label=$1 device=$2 model=$3 runtime=$4 reuse_id=$5 udid=$5
   local version=${runtime#* }
+  if ! want "$label"; then
+    log "$label 은 앞선 실행의 결과를 가져왔다"
+    "${REPORT[@]}" first034 "$OUT" "$label" "$device" "$version"
+    return
+  fi
   local -a TEST_TIME=(-test-timeouts-enabled YES -default-test-execution-time-allowance 3600 -maximum-test-execution-time-allowance 3600)
   if [ -z "$udid" ] && [ -n "$runtime" ]; then
     udid=$(create_sim "$PREFIX-$label" "com.apple.CoreSimulator.SimDeviceType.$model" "${runtime%% *}")
@@ -603,7 +635,13 @@ done
 # 1번의 Release 앱 검사를 마친 뒤에 한다. 화면 테스트를 붙이려고 이 빌드에만 ENABLE_TESTABILITY 를 켠다(코드는 같다).
 # 시험용 빌드라서 Xcode 가 앱에 XCTest 프레임워크와 단위 테스트 꾸러미를 넣는다. 배포용 앱 검사에 그것을 SA_KEY_SCAN_TEST_BUILD=YES 로
 # 알린다(그 이름들만 안을 읽지 않고 건너뛴다. docs/ios_결정기록.md 5장). 알리지 않으면 검사가 이 빌드를 실패시킨다(19번 TestBuildFlag).
-if [ "$gesture_stop" = 0 ]; then
+if [ "$gesture_stop" = 0 ] && want release; then
+  # 다시 돌리기에서 main(Debug 모양을 찍는 갈래)을 가져왔으면, Release 모양과 견줄 Debug 모양을 바로 앞에서 새로 찍는다
+  # (두 모양을 다른 날 찍으면 기록 화면의 날짜가 달라진다. 15번은 look-debug 의 LookTests 로 판정한다).
+  if ! want main; then
+    rm -rf "$OUT/look"
+    run_ui look-debug "$MAIN" iphone17 ScoreAnatomyUITests/LookTests
+  fi
   log "Release 구성으로 켜기"
   xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -destination "platform=iOS Simulator,id=$MAIN" -derivedDataPath "$BUILD" \
     "$TEST_LDFLAGS" ENABLE_TESTABILITY=YES SA_KEY_SCAN_TEST_BUILD=YES build-for-testing > "$OUT/build-release-tests.log" 2>&1 || log "Release 테스트 빌드 실패(로그: $OUT/build-release-tests.log)"
@@ -622,6 +660,8 @@ if [ "$gesture_stop" = 0 ]; then
     -destination "platform=iOS Simulator,id=$MAIN" -parallel-testing-enabled NO -derivedDataPath "$BUILD" -resultBundlePath "$OUT/release.xcresult" \
     -only-testing:ScoreAnatomyUITests/ReleaseSmokeTests "${TEST_TIME[@]}" test-without-building > "$OUT/release.log" 2>&1
   "${REPORT[@]}" xcresult "$OUT/release.xcresult" "$OUT/ui-release.json" iphone17
+elif ! want release; then
+  log "Release 화면 테스트(release)는 앞선 실행의 결과를 가져왔다"
 fi
 
 # ---------------------------------------------------------------- 13. 캡처 모으기

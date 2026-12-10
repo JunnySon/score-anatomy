@@ -2,7 +2,8 @@
 //
 // 화면이 바뀌면(다른 화면으로 넘어감, 바텀시트나 대화상자가 열리거나 닫힘, 아래 버튼이 바뀜, 쪽이나 묶음이 넘어감)
 // 그 화면을 바꾼 누름의 자리(가로세로 48px)에 다시 온 누름을 0.5초 동안 받지 않는다.
-// 받지 않은 누름이 있으면 그때부터 0.5초를 다시 센다(연타가 멈춘 뒤에야 그 자리가 눌린다).
+// 받지 않은 누름이 있으면 그때부터 0.5초를 다시 센다(연타가 멈춘 뒤에야 그 자리가 눌린다). click 이 오지 않은 짧은 탭의 손뗌도
+// 다시 센다(아이폰은 빠른 연타에서 click 하나를 빼먹는다, extendGuardOnLift). 받아들이는 단답형 숫자 키의 손뗌은 빼고 센다.
 // 다른 자리를 누르면 바로 푼다.
 //
 // - 화면을 요소로 가리지 않고 그 자리에 온 click 만 버린다. 그래서 그 자리에서 시작한 끌기(스크롤)는 그대로 된다.
@@ -507,6 +508,33 @@ function recordLift(source: LiftSource, lift: Lift, press: Press | undefined, ta
   }
   remember(lifts[source], lift);
   armHeld(lift);
+  extendGuardOnLift(lift, press, target);
+}
+
+/**
+ * 막고 있는 곳에서 손을 뗀 누름이 있으면 막기를 그때부터 0.5초 늘인다(click 이 왔을 때 다시 세는 것과 같은 길이).
+ * 아이폰의 웹뷰는 같은 자리를 빠르게 이어 누르면 한 누름의 click 을 보내지 않을 때가 있어서, click 으로만 다시 세면
+ * 연타가 이어지는 중에 막기가 풀린다. 2026-12-10 빠른 확인의 RhythmTests.testTapsAfterLastItemDoNotPressReviewButtons 에서
+ * 마지막 문항 뒤 0.4초 간격의 누름이 입력 확인 화면 아래 탭에 닿아 기록 화면으로 넘어갔다.
+ * 막기의 넓이, 시작(since), strict 는 바꾸지 않고 끝(until)만 늘인다. 막기가 없거나 끝났거나 다른 자리면 아무것도 하지 않는다.
+ * click 이 빠졌을 수 있는 짧은 탭의 손뗌만 센다(liftOk: 끌기, 두 손가락, 길게 누름, 스크롤 중 누름, 누르기 시작을 못 본 것은 뺌).
+ * 끌기나 확대 뒤에 일부러 누른 버튼이 버려지지 않게 한다. 누른 요소와 뗀 요소가 달라도(화면이 바뀌기 전에 눌러 바뀐 뒤에 뗌) 센다.
+ * strict 가 아닌 막기에서 단답형 숫자 키(data-tap-safe)의 손뗌은 세지 않는다. 그 click 은 받아들이고 막기를 다시 세지 않는
+ * 규칙(onClick)과 맞춘다. 그러지 않으면 숫자를 이어 누르는 동안 막기가 끝나지 않아 뒤의 "다음"이나 "넣기"가 버려진다.
+ * (두 가지 모두 2026-12-10 별도 검토의 지적)
+ */
+function extendGuardOnLift(lift: Lift, press: Press | undefined, target: EventTarget | null): void {
+  if (!guard || !coveredBy(guard, lift.x, lift.y, lift.t)) return;
+  if (!liftOk(press, lift.x, lift.y, lift.t)) return;
+  if (!guard.strict) {
+    const ended = target instanceof Element ? target : null;
+    if (ended?.closest('[data-tap-safe]') || press?.control?.closest('[data-tap-safe]')) return;
+  }
+  const until = lift.t + TAP_GUARD_MS;
+  if (until <= guard.until) return;
+  guard.until = until;
+  window.clearTimeout(timer);
+  timer = window.setTimeout(clearGuard, Math.max(0, until - performance.now()));
 }
 
 function onPointerUp(e: PointerEvent): void {

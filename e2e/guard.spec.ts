@@ -46,6 +46,74 @@ for (const gap of [80, 250, 400]) {
   });
 }
 
+/** click 없이 누르고 뗀 것만 보낸다. 아이폰의 웹뷰가 빠른 연타에서 한 누름의 click 을 보내지 않는 경우를 흉내 낸다. */
+async function liftWithoutClick(page: import('@playwright/test').Page, x: number, y: number) {
+  await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y) ?? document.body;
+    const init = { bubbles: true, cancelable: true, composed: true, isPrimary: true, pointerId: 7, pointerType: 'touch', button: 0, clientX: x, clientY: y };
+    el.dispatchEvent(new PointerEvent('pointerdown', init));
+    el.dispatchEvent(new PointerEvent('pointerup', init));
+  }, { x, y });
+}
+
+test('마지막 문항 뒤 연타에서 click 이 하나 빠져도 막기가 이어져 입력 확인 화면의 아래 탭이 눌리지 않는다', async ({ page }) => {
+  // 2026-12-10 빠른 확인의 RhythmTests 실패: 0.4초 간격 누름 가운데 click 이 오지 않은 누름이 있으면, click 으로만 막기를 다시 세어
+  // 0.5초 뒤 막기가 풀리고 다음 누름이 아래 탭에 닿아 기록 화면으로 넘어갔다. 손뗌으로도 다시 세는지 본다.
+  const exam = loadExam('a');
+  const answers = exampleAnswers(exam);
+  await openApp(page, '/?input=keypad');
+  await page.getByRole('button', { name: '시험 고르기' }).click();
+  await chooseExam(page, 'sample-a');
+  await enterKeypad(page, exam, answers, 1, 29);
+  await tapKey(page, 4);
+  await tapKey(page, 8);
+  const go = (await page.locator('[data-key="go"]').boundingBox())!;
+  await page.mouse.click(go.x + go.width / 2, go.y + go.height / 2);
+  await expectHash(page, '/review');
+  const tab = (await page.getByRole('link', { name: '분석' }).boundingBox())!;
+  // 0.35초 뒤 같은 자리에서 click 없는 손뗌, 다시 0.35초 뒤(넘어간 때부터 0.7초) 아래 탭 자리를 누른다.
+  await page.waitForTimeout(350);
+  await liftWithoutClick(page, go.x + go.width / 2, go.y + go.height / 2);
+  await page.waitForTimeout(350);
+  await page.mouse.click(tab.x + tab.width / 2, tab.y + tab.height / 2);
+  await page.waitForTimeout(300);
+  await expectHash(page, '/review');
+  // 연타가 멈추고 0.5초가 지나면 탭은 그대로 눌린다.
+  await page.waitForTimeout(600);
+  await page.mouse.click(tab.x + tab.width / 2, tab.y + tab.height / 2);
+  await expectHash(page, '/history');
+});
+
+test('마지막 문항 뒤 막기 동안 끌기(스크롤)만 한 손뗌은 막기를 늘이지 않는다', async ({ page }) => {
+  // 별도 검토(2026-12-10): 끌기처럼 click 이 오지 않는 것이 정상인 손뗌으로 막기가 늘면, 끌기 뒤에 일부러 누른 탭이 버려진다.
+  const exam = loadExam('a');
+  const answers = exampleAnswers(exam);
+  await openApp(page, '/?input=keypad');
+  await page.getByRole('button', { name: '시험 고르기' }).click();
+  await chooseExam(page, 'sample-a');
+  await enterKeypad(page, exam, answers, 1, 29);
+  await tapKey(page, 4);
+  await tapKey(page, 8);
+  const go = (await page.locator('[data-key="go"]').boundingBox())!;
+  const x = go.x + go.width / 2;
+  const y = go.y + go.height / 2;
+  await page.mouse.click(x, y);
+  await expectHash(page, '/review');
+  const tab = (await page.getByRole('link', { name: '분석' }).boundingBox())!;
+  await page.waitForTimeout(250);
+  await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y) ?? document.body;
+    const at = (cy: number) => ({ bubbles: true, cancelable: true, composed: true, isPrimary: true, pointerId: 8, pointerType: 'touch', button: 0, clientX: x, clientY: cy });
+    el.dispatchEvent(new PointerEvent('pointerdown', at(y)));
+    el.dispatchEvent(new PointerEvent('pointermove', at(y - 150)));
+    el.dispatchEvent(new PointerEvent('pointerup', at(y - 150)));
+  }, { x, y });
+  // 넘어간 때부터 0.7초: 막기(0.5초)는 끝났고 끌기는 막기를 늘이지 않았으니 탭이 눌린다.
+  await page.waitForTimeout(450);
+  await page.mouse.click(tab.x + tab.width / 2, tab.y + tab.height / 2);
+  await expectHash(page, '/history');
+});
+
 test('5행 방식 마지막 쪽에서 연달아 눌러도 채점까지 넘어가지 않는다', async ({ page }) => {
   const exam = loadExam('a');
   const answers = exampleAnswers(exam);

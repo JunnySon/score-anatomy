@@ -26,7 +26,7 @@ final class SmallScreenTests: XCTestCase {
     }
 
     func testInputScreenFitsWithoutScrolling() throws {
-        let handle = AppHandle(name: "small-input")
+        let handle = AppHandle(name: "small-input", animationsOff: true)
         handle.launch()
         handle.startExampleA()
         let window = handle.app.windows.firstMatch.frame
@@ -85,7 +85,7 @@ final class SmallScreenTests: XCTestCase {
 @MainActor
 final class StartScreenTests: XCTestCase {
     func testStartScreenAppears() throws {
-        let handle = AppHandle(name: "start")
+        let handle = AppHandle(name: "start", animationsOff: true)
         handle.launch()
         XCTAssertTrue(handle.button("시험 고르기").waitForExistence(timeout: 20), "시작 화면의 '시험 고르기'")
         XCTAssertTrue(handle.button("예시 결과 보기").exists)

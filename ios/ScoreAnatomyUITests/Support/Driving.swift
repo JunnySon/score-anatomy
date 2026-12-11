@@ -61,14 +61,49 @@ extension AppHandle {
         let pick = button("시험 고르기")
         XCTAssertTrue(pick.waitForExistence(timeout: 20), "시작 화면", file: file, line: line)
         pick.tap()
+        chooseExampleAAndStart(after: Date(), file: file, line: line)
+    }
+
+    /// 시험 선택 화면에서 예시 시험 A 와 "아직 안 했어요"를 고르고 "답 넣기"로 답 입력 화면까지 간다.
+    /// 고를 때마다 아래 질문이 나타나며 화면이 저절로 스크롤되고, 웹은 방금 누른 자리를 0.5초 막는다(src/tapGuard.ts 의 markUiChanged).
+    /// 막기는 누른 뒤 화면이 바뀐 때부터 세서 누름에서 길게는 1초(TAP_GUARD_MS 두 번)까지 간다. 그래서 누를 때마다 웹이 그 상태가 된 것을
+    /// 확인하고, 앞 누름에서 1.1초가 지난 뒤에 다음을 누른다. 작은 화면(iPhone SE)에서 앞 누름에 바로 이어 누르면 "답 입력 화면의 1번"이
+    /// 나오지 않은 적이 있다(2026-12-08 실행의 캡처). previousTap 은 이 화면으로 오려고 누른 시각(모르면 기다리지 않는다).
+    func chooseExampleAAndStart(after previousTap: Date = .distantPast, file: StaticString = #filePath, line: UInt = #line) {
         let exam = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "예시 시험 A")).firstMatch
         XCTAssertTrue(exam.waitForExistence(timeout: 10), "시험 선택 화면", file: file, line: line)
+        waitPastGuard(since: previousTap)
         exam.tap()
+        var lastTap = Date()
+        XCTAssertTrue(waitChecked("exam-sample-a"), "예시 시험 A 가 골라져야 한다", file: file, line: line)
         let notYet = any("아직 안 했어요")
-        XCTAssertTrue(notYet.waitForExistence(timeout: 5), file: file, line: line)
+        XCTAssertTrue(notYet.waitForExistence(timeout: 5), "채점 여부 질문", file: file, line: line)
+        waitPastGuard(since: lastTap)
         notYet.tap()
-        button("답 넣기").tap()
+        lastTap = Date()
+        XCTAssertTrue(waitChecked("graded-not_yet"), "\"아직 안 했어요\"가 골라져야 한다", file: file, line: line)
+        let go = button("답 넣기")
+        XCTAssertTrue(go.waitForExistence(timeout: 5), "답 넣기 버튼", file: file, line: line)
+        waitPastGuard(since: lastTap)
+        go.tap()
         XCTAssertTrue(nowNumber(1).waitForExistence(timeout: 10), "답 입력 화면의 1번", file: file, line: line)
+    }
+
+    /// 웹의 선택지(data-testid)가 골라진 상태(aria-checked="true")가 될 때까지 기다린다.
+    func waitChecked(_ testId: String, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let checked = evaluate("const e = document.querySelector('[data-testid=\"\(testId)\"]'); return e ? e.getAttribute('aria-checked') : null;") as? String
+            if checked == "true" { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return false
+    }
+
+    /// 앞 누름의 막기(길게는 누름에서 1초)가 풀릴 때까지 기다린다. 이미 지났으면 바로 돌아온다.
+    func waitPastGuard(since tap: Date) {
+        let wait = 1.1 - Date().timeIntervalSince(tap)
+        if wait > 0 { Thread.sleep(forTimeInterval: wait) }
     }
 
     /// 키패드 방식으로 from 부터 to 까지 답을 넣는다.

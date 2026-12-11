@@ -19,6 +19,8 @@ import Foundation
 /// - `-SAExamURL <주소>`: 시험 자료를 받는 주소. 시험 서버(http://127.0.0.1)도 받는다(작업 지시서 4의 3-3). Release 에는 이 장치가 없다.
 /// - `-SAExamKeyFile <파일>`: 믿는 공개 키 파일(테스트 전용 공개 키 등). Release 의 공개 키는 exam-data/public-key.txt 하나뿐이다.
 /// - `-SAExamInterval <초>`: 앞으로 돌아왔을 때 다시 받기까지의 간격(기본 300초, 화면 테스트가 줄여 쓴다).
+/// - `-SANoAnimations`: UIKit 애니메이션을 끈다(UIView.setAnimationsEnabled(false)). 시간을 판정에 쓰지 않고 모양을 견주지 않는
+///   화면 테스트(FlowTests, RestartTests, SmallScreenTests, StartScreenTests)만 스스로 넘긴다. 웹의 CSS 움직임은 그대로다.
 struct DebugOptions: Sendable {
     var storeDirectory: URL?
     var seed: String?
@@ -32,6 +34,7 @@ struct DebugOptions: Sendable {
     var examURL: String?
     var examKeyFile: URL?
     var examInterval: TimeInterval?
+    var noAnimations = false
 
     static func parse(_ arguments: [String]) -> DebugOptions {
         var options = DebugOptions()
@@ -72,6 +75,8 @@ struct DebugOptions: Sendable {
             case "-SAExamKeyFile":
                 if let value { options.examKeyFile = URL(fileURLWithPath: value) }
                 index += 1
+            case "-SANoAnimations":
+                options.noAnimations = true
             case "-SAExamInterval":
                 options.examInterval = value.flatMap { TimeInterval($0) }
                 index += 1

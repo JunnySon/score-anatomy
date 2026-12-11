@@ -32,6 +32,19 @@ TESTDATA_COPY=""
 # 묶음을 두 갈래로 동시에 돌리고, 박자와 빠른 누름 테스트, 누름 측정(22번), Release 화면 테스트는 그 뒤 혼자 돈다(docs/ios_결정기록.md 11장).
 PARALLEL=1
 [ "${SA_VERIFY_PARALLEL:-1}" = 0 ] && PARALLEL=0
+# SA_VERIFY_RERUN=<앞선 결과 폴더> 이면 그 실행에서 통과한 갈래(빌드, 단위, 화면 테스트 묶음마다)의 결과를 가져오고 실패한 갈래만
+# 다시 돌려 합친 결과로 문서를 쓴다. 같은 커밋, 커밋하지 않은 바뀜 없음, 같은 Xcode 와 런타임, 제스처 중단 없음일 때만 한다
+# (ios/scripts/verify_rerun.py 가 보고 아니면 거절한다). 문서의 "다시 돌린 갈래" 절에 갈래마다 어느 실행의 결과인지 적는다.
+RERUN_FROM="${SA_VERIFY_RERUN:-}"
+REUSED=""
+# SA_VERIFY_QUICK=1 이면 전체 verify 앞에 10분에서 20분쯤의 빠른 확인만 한다: Debug 테스트 빌드, 단위 테스트(iPhone 17),
+# 박자를 재지 않는 화면 테스트(iPhone 17 과 SE 의 흐름, 시작 화면, 캡처, 작은 화면, 키보드, 웹 고침 화면)와 origin/main 부터 바뀐
+# 화면 테스트 묶음. 결과는 결과 폴더의 quick.md 에만 쓰고 docs 는 건드리지 않는다. 병합 조건(전체 verify 통과)을 채우지 않는다.
+QUICK=0
+[ "${SA_VERIFY_QUICK:-0}" = 1 ] && QUICK=1
+
+# 갈래를 이번에 돌려야 하는지(다시 돌리기에서 앞선 실행의 결과를 가져온 갈래면 아니다).
+want() { case " $REUSED " in *" $1 "*) return 1 ;; esac; return 0; }
 
 log() { printf '[verify %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 
@@ -96,6 +109,11 @@ if ! python3 "$IOS_DIR/scripts/sync_version.py" --check; then
   exit 2
 fi
 
+if [ "$QUICK" = 1 ] && [ -n "$RERUN_FROM" ]; then
+  log "SA_VERIFY_QUICK 와 SA_VERIFY_RERUN 은 함께 쓰지 않는다. 하나만 주고 다시 돌려 주세요."
+  exit 2
+fi
+
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -151,6 +169,7 @@ run_ui() {
   # 이름, UDID, 기기 표시, 그다음은 -only-testing 대상들
   local label=$1 udid=$2 device=$3
   shift 3
+  want "$label" || { log "화면 테스트 $label 은 앞선 실행의 결과를 가져왔다"; return 0; }
   local dir="$OUT/runs/$label"
   mkdir -p "$dir"
   local args=()
@@ -163,6 +182,17 @@ run_ui() {
   meta "${label}Exit" "$code"
   "${REPORT[@]}" xcresult "$OUT/$label.xcresult" "$OUT/ui-$label.json" "$device"
   log "화면 테스트 $label 끝(종료 코드 $code)"
+}
+
+run_unit() {
+  local label=$1 udid=$2 device=$3
+  want "$label" || { log "$label 은 앞선 실행의 결과를 가져왔다"; return 0; }
+  mkdir -p "$OUT/runs/$label"
+  env "${EXAM_ENV[@]}" TEST_RUNNER_SA_OUT="$OUT/runs/$label" xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+    -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO -derivedDataPath "$BUILD" -resultBundlePath "$OUT/$label.xcresult" \
+    -only-testing:ScoreAnatomyTests "${TEST_TIME[@]}" test-without-building > "$OUT/$label.log" 2>&1
+  meta "${label}Exit" "$?"
+  "${REPORT[@]}" xcresult "$OUT/$label.xcresult" "$OUT/$label.json" "$device"
 }
 
 CAPTURE_REL="docs/screens-ios"
@@ -203,12 +233,17 @@ power_state() {
 }
 meta power "$(power_state)"
 meta macos "$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
-meta xcodeVersion "$(xcodebuild -version | head -1 | sed 's/Xcode //')"
-meta xcodeBuild "$(xcodebuild -version | tail -1 | sed 's/Build version //')"
+XCODE_VERSION=$(xcodebuild -version | head -1 | sed 's/Xcode //')
+XCODE_BUILD=$(xcodebuild -version | tail -1 | sed 's/Build version //')
+meta xcodeVersion "$XCODE_VERSION"
+meta xcodeBuild "$XCODE_BUILD"
 meta sdk "iphonesimulator $(xcodebuild -version -sdk iphonesimulator SDKVersion 2>/dev/null) ($(xcodebuild -version -sdk iphonesimulator ProductBuildVersion 2>/dev/null))"
 meta xcodegen "$(xcodegen --version 2>/dev/null | sed 's/Version: //' || echo 없음)"
 meta branch "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)"
 meta commit "$(git -C "$REPO" rev-parse --short HEAD)"
+meta commitFull "$(git -C "$REPO" rev-parse HEAD)"
+# 화면 테스트 돌리는 방식(1 동시, 0 차례). 다시 돌리기는 앞선 실행과 이것이 같을 때만 한다(verify_rerun.py).
+meta verifyParallel "$PARALLEL"
 dirty_state() {
   # 이 검증이 읽는 곳(ios, docs/ios_*.md, 다리 규격)에 커밋하지 않은 바뀜이나 추적하지 않는 파일이 있는지. 만들어지는 결과물은 뺀다.
   local changed
@@ -285,17 +320,52 @@ print("version {}, 커밋 {}, dirty {}, bridge {}, bridgeMax {}, app-test {}, ap
     f.get("app-test/index.html", {}).get("sha256", "?")[:12], f.get("app-release/index.html", {}).get("sha256", "?")[:12]))
 ' "$IOS_DIR/ScoreAnatomy/Web/manifest.json")"
 
+# ---------------------------------------------------------------- 3~7, 12, 13: iPhone 17
+MAIN_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RhythmTests
+  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
+  ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize
+  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests
+  ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
+  ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/WebFixScreenTests
+  ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
+# 동시 실행에서는 박자에 민감한 테스트(MAIN_TIMING, IOS18_TIMING)를 빼고 돌린 뒤, 동시 실행이 끝나면 같은 기기에서 혼자 돌린다.
+# 2026-12-07 에 넷으로 동시에 돌렸을 때 빠른 누름(iOS 18)과 글자 크기, 다리 테스트가 기계가 바빠 실패했다(결정기록 11장).
+# 셋 모두 혼자 도는 쪽에 둔다(글자 크기는 켜자마자 한 번 읽고, 다리는 첫 저장을 5초만 기다린다).
+# MAIN_REST 와 MAIN_TIMING 을 합치면 MAIN_ALL, IOS18_REST 와 IOS18_TIMING 을 합치면 IOS18_ALL 이다.
+MAIN_TIMING=(ScoreAnatomyUITests/RhythmTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
+  ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize
+  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests)
+MAIN_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests
+  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
+  ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/WebFixScreenTests
+  ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
+IOS18_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/RemoteFetchTests)
+IOS18_TIMING=(ScoreAnatomyUITests/FastTapTests)
+IOS18_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RemoteFetchTests)
+
 # ---------------------------------------------------------------- 시뮬레이터
 LATEST=$(runtime_for 26.4)
 LATEST_ID=${LATEST%% *}
 log "주 런타임: $LATEST"
 # 최소 버전(작업 지시서 4의 3-1): iOS 18.0. 이 맥에 있는 iOS 18 런타임(18.4)으로 돌려 판정에 넣는다(18.0~18.3 은 런타임이 없다).
 IOS18=$(runtime_for 18.4)
+if [ -n "$RERUN_FROM" ]; then
+  # 시뮬레이터를 만들기 전에 본다. 거절하면 아무것도 돌리지 않고 멈춘다.
+  log "다시 돌리기: 앞선 결과 폴더 ${RERUN_FROM%/}"
+  meta rerunOf "$(basename "${RERUN_FROM%/}")"
+  if ! python3 -B "$IOS_DIR/scripts/verify_rerun.py" plan "${RERUN_FROM%/}" "$OUT" "${LATEST#* }" "${IOS18#* }" 2>&1 | tee "$OUT/rerun-plan.txt"; then
+    log "다시 돌리기를 하지 않고 멈춘다(까닭은 위 줄, $OUT/rerun-plan.txt)"
+    exit 2
+  fi
+  REUSED=$(tr '\n' ' ' < "$OUT/rerun-reused.txt")
+fi
 if [ "$PARALLEL" = 1 ]; then
   # 만들고 켜기를 기기마다 따로 돌리고(하나에 1분 넘게 걸린다) 모두 끝나기를 기다린다. UDID 는 결과 폴더의 sim-이름 파일로 받는다.
   for spec in "MAIN:iPhone17:iPhone-17:$LATEST_ID" "SE:iPhoneSE3:iPhone-SE-3rd-generation:$LATEST_ID" \
               "IPAD:iPad:iPad-A16:$LATEST_ID" "I18:iOS18:iPhone-16:${IOS18%% *}"; do
     var=${spec%%:*}; rest=${spec#*:}; name=${rest%%:*}; rest=${rest#*:}; model=${rest%%:*}; runtime=${rest#*:}
+    # 빠른 확인은 iPhone 17 과 SE 만 쓴다.
+    if [ "$QUICK" = 1 ]; then case "$var" in IPAD|I18) continue ;; esac; fi
     [ -n "$runtime" ] || continue
     (create_sim "$PREFIX-$name" "com.apple.CoreSimulator.SimDeviceType.$model" "$runtime" > "$OUT/sim-$var") &
     CREATE_PIDS="$CREATE_PIDS $!"
@@ -307,9 +377,10 @@ if [ "$PARALLEL" = 1 ]; then
 else
   MAIN=$(create_sim "$PREFIX-iPhone17" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$LATEST_ID")
   SE=$(create_sim "$PREFIX-iPhoneSE3" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$LATEST_ID")
-  IPAD=$(create_sim "$PREFIX-iPad" com.apple.CoreSimulator.SimDeviceType.iPad-A16 "$LATEST_ID")
+  IPAD=""
+  [ "$QUICK" = 1 ] || IPAD=$(create_sim "$PREFIX-iPad" com.apple.CoreSimulator.SimDeviceType.iPad-A16 "$LATEST_ID")
   I18=""
-  if [ -n "$IOS18" ]; then I18=$(create_sim "$PREFIX-iOS18" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "${IOS18%% *}"); fi
+  if [ -n "$IOS18" ] && [ "$QUICK" != 1 ]; then I18=$(create_sim "$PREFIX-iOS18" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "${IOS18%% *}"); fi
 fi
 [ -n "$MAIN" ] || { log "주 시뮬레이터를 만들지 못해 멈춘다"; exit 2; }
 if [ -n "$SE" ]; then meta seSimulator ok; else meta seSimulator "만들지 못함"; fi
@@ -318,7 +389,86 @@ meta ios18Runtime "${IOS18#* }"
 meta mainRuntime "${LATEST#* }"
 meta simulators "iPhone 17, iPhone SE 3세대, iPad (A16) (iOS ${LATEST#* })$( [ -n "$I18" ] && echo ", iPhone 16 (iOS ${IOS18#* }, 최소 버전)")"
 
+# ---------------------------------------------------------------- 빠른 확인(SA_VERIFY_QUICK=1)
+quick_run() {
+  meta quick 1
+  meta simulators "iPhone 17, iPhone SE 3세대 (iOS ${LATEST#* })"
+  local quick_main=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/CaptureTests
+    ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/WebFixScreenTests)
+  local quick_se=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/SmallScreenTests ScoreAnatomyUITests/CaptureTests
+    ScoreAnatomyUITests/WebFixScreenTests/testKeypadPanelReachesScreenBottom)
+  local quick_timing=()
+  local changed="" excluded="" name entry t added
+  # origin/main 부터 바뀐 화면 테스트 묶음을 더한다. 전체 verify 가 돌리는 묶음만 넣고, 박자에 민감한 것(MAIN_TIMING)은 뒤에서 혼자 돌린다.
+  # 22번 누름 측정(HeldDoubleTapTests, ZoomDiagnosticsTests)은 15분 넘게 걸려서, Release 실행(ReleaseSmokeTests)은 Release 빌드가 필요해서,
+  # verify 가 돌리지 않는 비교 전용 묶음은 빼고 quick.md 에 적는다.
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    changed="$changed $name"
+    case "$name" in
+      기준없음) excluded="$excluded origin/main 을 찾지 못해 바뀐 묶음을 더하지 못함"; continue ;;
+      Support) excluded="$excluded Support 가 바뀜(모든 화면 테스트에 닿음, 전체 verify 로 확인할 것)"; continue ;;
+    esac
+    added=0
+    for entry in "${MAIN_TIMING[@]}"; do
+      case "$entry" in "ScoreAnatomyUITests/$name"|"ScoreAnatomyUITests/$name/"*) quick_timing+=("$entry"); added=1 ;; esac
+    done
+    if [ "$added" = 0 ]; then
+      for entry in "${MAIN_REST[@]}"; do
+        if [ "$entry" = "ScoreAnatomyUITests/$name" ]; then
+          for t in "${quick_main[@]}"; do [ "$t" = "$entry" ] && added=1; done
+          [ "$added" = 1 ] || quick_main+=("$entry")
+          added=1
+        fi
+      done
+    fi
+    case "$name" in SmallScreenTests) added=1 ;; esac
+    [ "$added" = 1 ] || excluded="$excluded $name"
+  done < <(python3 -B "$IOS_DIR/scripts/verify_quick.py" classes "$REPO" origin/main)
+  meta quickChanged "$(echo $changed)"
+  meta quickExcluded "$(echo $excluded)"
+  meta quickPlan "iPhone 17: ${quick_main[*]#ScoreAnatomyUITests/}. iPhone SE: ${quick_se[*]#ScoreAnatomyUITests/}.$( [ ${#quick_timing[@]} -gt 0 ] && echo " 혼자(iPhone 17): ${quick_timing[*]#ScoreAnatomyUITests/}.")"
+  log "빠른 확인: Debug 테스트 빌드"
+  if xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination "platform=iOS Simulator,id=$MAIN" -derivedDataPath "$BUILD" "$TEST_LDFLAGS" clean build-for-testing > "$OUT/build-tests.log" 2>&1; then
+    meta quickBuild ok
+  else
+    meta quickBuild "실패(로그 build-tests.log)"
+    log "테스트 빌드 실패(로그: $OUT/build-tests.log)"
+  fi
+  local runs="unit main"
+  [ -n "$SE" ] && runs="$runs se"
+  [ ${#quick_timing[@]} -gt 0 ] && runs="$runs main-timing"
+  meta quickRuns "$runs"
+  run_unit unit "$MAIN" iphone17
+  if [ "$PARALLEL" = 1 ] && [ -n "$SE" ]; then
+    start_exam_server second
+    local url_second=$STARTED_URL
+    (run_ui main "$MAIN" iphone17 "${quick_main[@]}") &
+    LANE_PIDS="$LANE_PIDS $!"
+    (use_exam_server "$url_second"; run_ui se "$SE" iphonese "${quick_se[@]}") &
+    LANE_PIDS="$LANE_PIDS $!"
+    for pid in $LANE_PIDS; do wait "$pid"; done
+    LANE_PIDS=""
+  else
+    run_ui main "$MAIN" iphone17 "${quick_main[@]}"
+    [ -z "$SE" ] || run_ui se "$SE" iphonese "${quick_se[@]}"
+  fi
+  [ ${#quick_timing[@]} -eq 0 ] || run_ui main-timing "$MAIN" iphone17 "${quick_timing[@]}"
+  meta finishedAt "$(date '+%Y-%m-%d %H:%M:%S')"
+  local status=0
+  python3 -B "$IOS_DIR/scripts/verify_quick.py" report "$OUT" || status=$?
+  log "빠른 확인 끝(종료 코드 $status). 결과: $OUT/quick.md"
+  log "빠른 확인은 병합 조건(전체 verify 통과)을 채우지 않는다. 병합 전에는 SA_VERIFY_QUICK 없이 전체 verify 를 돌려 주세요."
+  return $status
+}
+if [ "$QUICK" = 1 ]; then
+  quick_run
+  exit $?
+fi
+
 # ---------------------------------------------------------------- 1. 빌드
+# 다시 돌리기에서 앞선 실행의 빌드 갈래(1번 빌드 셋과 19번 검사 빌드)를 가져왔으면 이 절을 건너뛴다. 화면 테스트에 쓸 테스트 빌드는 아래에서 늘 새로 한다.
+if want build; then
 log "1. Debug 빌드(처음부터)"
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$BUILD" clean build > "$OUT/build-debug.log" 2>&1 && meta debugBuild ok || meta debugBuild failed
 log "1. Release 빌드(처음부터)"
@@ -406,6 +556,9 @@ if [ "$(xcodegen --version 2>/dev/null)" = "Version: 2.47.0" ]; then
 else
   for n in Embedded Second UnknownFile Install UnlistedFolder TestBuildFlag; do meta "keytest$n" "확인하지 못함(XcodeGen 2.47.0 필요)"; done
 fi
+else
+  log "1, 19. 빌드 갈래는 앞선 실행의 결과를 가져왔다"
+fi
 
 # 21. 출시 준비(기록용): 아직 없는 것.
 missing=()
@@ -433,40 +586,9 @@ meta testDebugMapEntries "$debug_map_entries"
 [ "$debug_map_entries" = 0 ] || log "경고: 테스트 바이너리에 디버그 맵 항목이 $debug_map_entries 개 남아 있다(실패하면 멈출 수 있다)"
 "${REPORT[@]}" app "$BUILD/Build/Products/Debug-iphonesimulator/ScoreAnatomy.app" "$IOS_DIR/ScoreAnatomy/Web/manifest.json" debug "$OUT/app-debug.json"
 log "2. 단위 테스트"
-run_unit() {
-  local label=$1 udid=$2 device=$3
-  mkdir -p "$OUT/runs/$label"
-  env "${EXAM_ENV[@]}" TEST_RUNNER_SA_OUT="$OUT/runs/$label" xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
-    -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO -derivedDataPath "$BUILD" -resultBundlePath "$OUT/$label.xcresult" \
-    -only-testing:ScoreAnatomyTests "${TEST_TIME[@]}" test-without-building > "$OUT/$label.log" 2>&1
-  meta "${label}Exit" "$?"
-  "${REPORT[@]}" xcresult "$OUT/$label.xcresult" "$OUT/$label.json" "$device"
-}
 run_unit unit "$MAIN" iphone17
 if [ -n "$I18" ]; then run_unit unit18 "$I18" iphone16; fi
 
-# ---------------------------------------------------------------- 3~7, 12, 13: iPhone 17
-MAIN_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RhythmTests
-  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
-  ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize
-  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests
-  ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
-  ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/WebFixScreenTests
-  ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
-# 동시 실행에서는 박자에 민감한 테스트(MAIN_TIMING, IOS18_TIMING)를 빼고 돌린 뒤, 동시 실행이 끝나면 같은 기기에서 혼자 돌린다.
-# 2026-12-07 에 넷으로 동시에 돌렸을 때 빠른 누름(iOS 18)과 글자 크기, 다리 테스트가 기계가 바빠 실패했다(결정기록 11장).
-# 셋 모두 혼자 도는 쪽에 둔다(글자 크기는 켜자마자 한 번 읽고, 다리는 첫 저장을 5초만 기다린다).
-# MAIN_REST 와 MAIN_TIMING 을 합치면 MAIN_ALL, IOS18_REST 와 IOS18_TIMING 을 합치면 IOS18_ALL 이다.
-MAIN_TIMING=(ScoreAnatomyUITests/RhythmTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/FontScaleUITests/testDefaultSize
-  ScoreAnatomyUITests/FontScaleUITests/testLargestStandardSize ScoreAnatomyUITests/FontScaleUITests/testAccessibilitySize
-  ScoreAnatomyUITests/FontScaleUITests/testLargestAccessibilitySizeIsCappedAtTwo ScoreAnatomyUITests/BridgeIntegrationTests)
-MAIN_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests
-  ScoreAnatomyUITests/NetworkProbeTests ScoreAnatomyUITests/StartScreenTests ScoreAnatomyUITests/AccessibilityAuditTests ScoreAnatomyUITests/CaptureTests
-  ScoreAnatomyUITests/KeyboardInputTests ScoreAnatomyUITests/WebFixScreenTests
-  ScoreAnatomyUITests/LookTests ScoreAnatomyUITests/RemoteFetchTests)
-IOS18_ALL=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/FastTapTests ScoreAnatomyUITests/RemoteFetchTests)
-IOS18_TIMING=(ScoreAnatomyUITests/FastTapTests)
-IOS18_REST=(ScoreAnatomyUITests/FlowTests ScoreAnatomyUITests/RestartTests ScoreAnatomyUITests/RemoteFetchTests)
 
 # 13. 어두운 화면 캡처: 이 맥의 시뮬레이터에서는 시스템 밝기 바꾸기(simctl ui appearance)가 앱에 닿지 않아서,
 # 캡처 테스트가 DEBUG 실행 인자(-SAAppearance dark)로 앱의 밝기를 정한다.
@@ -477,6 +599,7 @@ dark_capture() {
 
 # 7. 켜 둔 채 글자 크기를 바꾸면 fontScale 로 알리는지(시뮬레이터의 글자 크기를 이 스크립트가 바꾼다).
 live_font() {
+  want live || { log "7. 켜 둔 채 글자 크기 바꾸기(live)는 앞선 실행의 결과를 가져왔다"; return 0; }
   log "7. 켜 둔 채 글자 크기 바꾸기"
   local LIVE="$OUT/runs/live" LIVE_PID
   mkdir -p "$LIVE"
@@ -574,6 +697,11 @@ if [ "$gesture_stop" = 0 ]; then run_held held26 "$MAIN" iphone17; fi
 run_first034() {
   local label=$1 device=$2 model=$3 runtime=$4 reuse_id=$5 udid=$5
   local version=${runtime#* }
+  if ! want "$label"; then
+    log "$label 은 앞선 실행의 결과를 가져왔다"
+    "${REPORT[@]}" first034 "$OUT" "$label" "$device" "$version"
+    return
+  fi
   local -a TEST_TIME=(-test-timeouts-enabled YES -default-test-execution-time-allowance 3600 -maximum-test-execution-time-allowance 3600)
   if [ -z "$udid" ] && [ -n "$runtime" ]; then
     udid=$(create_sim "$PREFIX-$label" "com.apple.CoreSimulator.SimDeviceType.$model" "${runtime%% *}")
@@ -586,8 +714,35 @@ run_first034() {
   fi
   "${REPORT[@]}" first034 "$OUT" "$label" "$device" "$version"
 }
+# 첫 누름 재측정(first034 셋, 약 28분)은 필요할 때만 돈다(ios/scripts/verify_first034.py). SA_FIRST034=1 이면 늘, 0 이면 늘 건너뛴다.
+# 그 밖에는 HEAD 에 커밋된 결과 문서의 커밋(전체 통과, first034 를 실제로 돌림)부터 관련 파일이 하나도 바뀌지 않았을 때만 건너뛴다.
+# 모르면 돈다. 건너뛰면 22번에 건너뜀과 까닭, 기준 커밋을 적는다(손으로 건너뛰면 22번은 확인하지 못함).
+FIRST034_RUN=1
+if ! want first034-16-18 || ! want first034-16-26 || ! want first034-17-26; then
+  # 다시 돌리기에서 앞선 실행의 first034 결과를 하나라도 가져왔으면 나머지도 돌린다(건너뛴 것과 섞지 않는다).
+  meta first034Mode run
+  meta first034Reason "다시 돌리기에서 앞선 실행의 first034 결과를 이어 씀"
+elif [ -n "$RERUN_FROM" ] && [ -s "$OUT/rerun-first034-force.txt" ]; then
+  # 다시 돌리기에서 앞선 실행(같은 커밋)이 first034 를 돌려 실패했으면 건너뛰기 판단 없이 늘 돌린다(본 실패를 건너뜀으로 덮지 않는다).
+  meta first034Mode run
+  meta first034Reason "다시 돌리기에서 앞선 실행의 first034 실패($(tr '\n' ' ' < "$OUT/rerun-first034-force.txt" | sed 's/ *$//'))를 다시 돌림"
+  log "22. 첫 누름 재측정(first034)을 돌린다: 앞선 실행에서 실패한 갈래가 있어 건너뛰지 않는다"
+else
+  decision=$(python3 -B "$IOS_DIR/scripts/verify_first034.py" decide "$REPO" "$XCODE_VERSION" "$XCODE_BUILD" "${LATEST#* }" "${IOS18#* }" 2>"$OUT/first034-decide.err") || decision=""
+  first034_mode=$(printf '%s\n' "$decision" | sed -n 1p)
+  meta first034Mode "${first034_mode:-run}"
+  meta first034Reason "$(printf '%s\n' "$decision" | sed -n 2p)"
+  meta first034Base "$(printf '%s\n' "$decision" | sed -n 3p)"
+  if [ "$first034_mode" = skip ]; then
+    FIRST034_RUN=0
+    log "22. 첫 누름 재측정(first034)을 건너뛴다: $(printf '%s\n' "$decision" | sed -n 2p)"
+  else
+    log "22. 첫 누름 재측정(first034)을 돌린다: $(printf '%s\n' "$decision" | sed -n 2p)"
+  fi
+fi
 for label in first034-16-18 first034-16-26 first034-17-26; do
   [ "$gesture_stop" = 0 ] || break
+  [ "$FIRST034_RUN" = 1 ] || break
   case "$label" in
     first034-16-18) run_first034 "$label" iphone16 iPhone-16 "$IOS18" "$I18" ;;
     first034-16-26) run_first034 "$label" iphone16 iPhone-16 "$LATEST" "" ;;
@@ -603,7 +758,13 @@ done
 # 1번의 Release 앱 검사를 마친 뒤에 한다. 화면 테스트를 붙이려고 이 빌드에만 ENABLE_TESTABILITY 를 켠다(코드는 같다).
 # 시험용 빌드라서 Xcode 가 앱에 XCTest 프레임워크와 단위 테스트 꾸러미를 넣는다. 배포용 앱 검사에 그것을 SA_KEY_SCAN_TEST_BUILD=YES 로
 # 알린다(그 이름들만 안을 읽지 않고 건너뛴다. docs/ios_결정기록.md 5장). 알리지 않으면 검사가 이 빌드를 실패시킨다(19번 TestBuildFlag).
-if [ "$gesture_stop" = 0 ]; then
+if [ "$gesture_stop" = 0 ] && want release; then
+  # 다시 돌리기에서 main(Debug 모양을 찍는 갈래)을 가져왔으면, Release 모양과 견줄 Debug 모양을 바로 앞에서 새로 찍는다
+  # (두 모양을 다른 날 찍으면 기록 화면의 날짜가 달라진다. 15번은 look-debug 의 LookTests 로 판정한다).
+  if ! want main; then
+    rm -rf "$OUT/look"
+    run_ui look-debug "$MAIN" iphone17 ScoreAnatomyUITests/LookTests
+  fi
   log "Release 구성으로 켜기"
   xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -destination "platform=iOS Simulator,id=$MAIN" -derivedDataPath "$BUILD" \
     "$TEST_LDFLAGS" ENABLE_TESTABILITY=YES SA_KEY_SCAN_TEST_BUILD=YES build-for-testing > "$OUT/build-release-tests.log" 2>&1 || log "Release 테스트 빌드 실패(로그: $OUT/build-release-tests.log)"
@@ -622,6 +783,8 @@ if [ "$gesture_stop" = 0 ]; then
     -destination "platform=iOS Simulator,id=$MAIN" -parallel-testing-enabled NO -derivedDataPath "$BUILD" -resultBundlePath "$OUT/release.xcresult" \
     -only-testing:ScoreAnatomyUITests/ReleaseSmokeTests "${TEST_TIME[@]}" test-without-building > "$OUT/release.log" 2>&1
   "${REPORT[@]}" xcresult "$OUT/release.xcresult" "$OUT/ui-release.json" iphone17
+elif ! want release; then
+  log "Release 화면 테스트(release)는 앞선 실행의 결과를 가져왔다"
 fi
 
 # ---------------------------------------------------------------- 13. 캡처 모으기

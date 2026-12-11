@@ -443,6 +443,9 @@ def metrics(out_dir):
 FIRST034 = (("first034-16-18", "iphone16", "ios18Runtime"), ("first034-16-26", "iphone16", "mainRuntime"),
             ("first034-17-26", "iphone17", "mainRuntime"))
 FIRST034_CASES = ("A", "Gkey", "Ggrade", "F", "mark-triple", "key-triple")
+# 22번 줄에 쓰는 건너뜀 표시. verify_first034.py 가 이 글이 든 문서를 기준으로 삼지 않는다(글을 바꾸면 거기도 바꿀 것).
+FIRST034_SKIP = "첫 누름 재측정(first034) 건너뜀"
+HELD_SKIPPED = "통과(첫 누름 재측정 건너뜀)"
 
 
 def first034_results(out_dir, label, device, version):
@@ -682,7 +685,16 @@ def held_result(out_dir, rows, env, held18, held26):
                         downs != expected or observed != expected or min(r.get("before", -1), r.get("after", -1)) <= 0):
                     missing.append(f"{title} {r.get('index')}회 증거 누락")
         details.append(f"{folder} {fmt_tests(tests)}")
-    for label, device, runtime_key in FIRST034:
+    # 첫 누름 재측정을 건너뛴 실행(verify.sh 의 SA_FIRST034, verify_first034.py). 건너뛴 것은 통과로 세지 않고 건너뜀으로 적는다.
+    # 스스로 건너뛴 것(기준 커밋 이후 관련 파일이 바뀌지 않음)은 22번을 막지 않고 결과를 "통과(첫 누름 재측정 건너뜀)"으로,
+    # 손으로 건너뛴 것(SA_FIRST034=0)은 "확인하지 못함"으로 한다.
+    first034_skipped = env.get("first034Mode") == "skip"
+    if first034_skipped:
+        base = env.get("first034Base") or "없음"
+        details.append(f"{FIRST034_SKIP}: {env.get('first034Reason', '?')}(기준 커밋 {base})")
+        if not env.get("first034Base"):
+            missing.append("first034 손으로 건너뜀")
+    for label, device, runtime_key in (() if first034_skipped else FIRST034):
         version = env.get(runtime_key)
         counts, zoom_failures, gaps, _ = first034_results(out_dir, label, device, version)
         bundle = Path(out_dir) / (label + ".xcresult")
@@ -705,7 +717,7 @@ def held_result(out_dir, rows, env, held18, held26):
             distribution = ", ".join(f"{k[7:]}개 {v}회" for k, v in sorted(c.items()) if k.startswith("inputs-"))
             details.append(f"{label}/{case} 원본 {c['rows']}/10, 확대 {c['zoom']}/{c['scaleRows']}, 초과 {c['over']}/{c['rows']}, "
                            f"대상 입력 분포 {distribution or '미확인'}, 실제 누름보다 적은 입력 {c['less']}회, 끝 상태 차이 {c['wrongEnd']}회")
-    status = "실패" if failures else "확인하지 못함" if missing else "통과"
+    status = "실패" if failures else "확인하지 못함" if missing else HELD_SKIPPED if first034_skipped else "통과"
     return status, ". ".join(details + failures + missing) + ". 시도별 기록: " + env.get("heldPath", "docs/ios_누름기록/verify")
 
 
@@ -845,7 +857,10 @@ def cmd_render(out_dir, doc_path):
         "모두 통과. 13개 항목 밖이지만 판정과 종료 코드에 넣는다")
 
     # 15 배포용 묶음의 모양(작업 지시서 3-2의 3-3)
-    look_debug = suite("LookTests")
+    # 다시 돌리기(SA_VERIFY_RERUN)에서 main 을 가져오고 Release 모양만 다시 돌리면, 견줄 Debug 모양을 바로 앞에서 새로 찍는다(look-debug).
+    # 그때는 그 결과로 판정한다(compare.json 이 견준 Debug 모양이 그것이다).
+    look_debug_ui = load(os.path.join(out_dir, "ui-look-debug.json"), {})
+    look_debug = suite("LookTests", tests_of(look_debug_ui)) if look_debug_ui else suite("LookTests")
     look_release = suite("LookTests", tests_of(load(os.path.join(out_dir, "ui-release-look.json"), {})))
     compare = load(os.path.join(out_dir, "look", "compare.json"), {})
     look_screens = compare.get("screens", [])
@@ -865,15 +880,22 @@ def cmd_render(out_dir, doc_path):
     fix = suite("WebFixScreenTests")
     se_fix = suite("WebFixScreenTests", se_tests)
     fast_ok = all_passed(fast, 16) and all_passed(fix, 6) and all_passed(se_fix, 1)
+    # 간격 검사는 채운 수가 오지 않은 click 수와 같은지만 보므로, click 이 늘 다 오면 채우기 길을 한 번도 지나지 않고 통과한다.
+    # 모든 기기의 간격 검사 가운데 웹이 실제로 채운 경우(오지 않은 click 이 있고 채운 수가 1 이상)가 하나는 있어야 한다.
+    fill_rows = [r for r in pick(rows, "fasttap") if "missingClicks" in r]
+    fill_seen = sorted({f"{r.get('device')} iOS {r.get('os')}" for r in fill_rows if _int(r.get("missingClicks")) > 0 and _int(r.get("filledDelta")) > 0})
+    if fill_rows and not fill_seen:
+        fast_ok = False
+    fill_text = (f" 채우기 길을 지난 기기: {', '.join(fill_seen)}." if fill_seen else (" 채우기 길을 지난 간격 검사가 없음(모든 click 이 옴)." if fill_rows else ""))
     if env.get("seSimulator") != "ok":
         fast_status = "확인하지 못함"
     else:
         fast_status = "통과" if fast_ok else "실패"
     add(16, "추가: 웹에서 고친 것(결정기록 7.6)", fast_status,
         f"빠른 누름(iPhone 17) {fmt_tests(fast)}. 화면 쪽(iPhone 17) {fmt_tests(fix)}. 키패드 판 아래 끝(iPhone SE) {fmt_tests(se_fix)}"
-        + ("" if env.get("seSimulator") == "ok" else f"(SE 시뮬레이터를 만들지 못함: {env.get('seSimulator')})") + ". 간격별 결과와 웹이 받은 이벤트는 아래 절",
+        + ("" if env.get("seSimulator") == "ok" else f"(SE 시뮬레이터를 만들지 못함: {env.get('seSimulator')})") + "." + fill_text + " 간격별 결과와 웹이 받은 이벤트는 아래 절",
         "모두 통과(SE 포함). 간격 검사는 경우마다 끝 상태와 들어간 입력 수가 누른 수와 같고, 웹이 채운 수가 손가락 click 이 오지 않은 누름 수와 같고(다 오면 0), "
-        "누른 수보다 많이 들어간 경우가 0이어야 함(작업 지시서 7에 더한 기준, docs/ios_결정기록.md 8장). 0.1초와 0.2초 간격은 만들 수 없어 확인하지 못함으로 적음. "
+        "누른 수보다 많이 들어간 경우가 0이어야 함(작업 지시서 7에 더한 기준, docs/ios_결정기록.md 8장). 모든 기기의 간격 검사 가운데 웹이 실제로 채운 경우가 하나는 있어야 함. 0.1초와 0.2초 간격은 만들 수 없어 확인하지 못함으로 적음. "
         "진행 막대 끝의 틈과 아래 단서의 모양은 테스트가 찍기만 하고 사람이 확대 캡처로 판단함(docs/ios_화면비교.md)")
 
     # 17 받는 쪽 단위 테스트(작업 지시서 4의 3-3)
@@ -943,7 +965,8 @@ def cmd_render(out_dir, doc_path):
         "두 기기에서 표시 칸과 답 키의 첫 두 번과 세 번을 10번씩, 세 대상의 0.29초 누름을 32번씩 측정. "
         "기존 두 기기와 3-1 세 기기 모두 시작 배율 대비 앞뒤 및 resize 최고 배율이 조금이라도 오른 회차 0. "
         "3-1은 여섯 조건을 각 10회 측정. "
-        "전용 XCTest 통과와 원본 증거가 필요하며 DOM 요소별/저장 답별 초과 및 확대는 모두 0회. 입력 부족과 끝 상태 차이는 기록")
+        "전용 XCTest 통과와 원본 증거가 필요하며 DOM 요소별/저장 답별 초과 및 확대는 모두 0회. 입력 부족과 끝 상태 차이는 기록. "
+        "3-1은 전체 통과한 기준 커밋 이후 관련 파일이 바뀌지 않았으면 건너뛰고 건너뜀과 기준 커밋을 적음(손으로 건너뛰면 확인하지 못함)")
 
     lines = []
     lines.append("# iOS 앱 껍데기 검증 결과")
@@ -952,7 +975,9 @@ def cmd_render(out_dir, doc_path):
     unknown = [i for i in items if i["status"] == "확인하지 못함"]
     core = [i for i in items if i["no"] <= 13]
     extras_status = ", ".join(f"{i['no']}번 {i['status']}" for i in items if i["no"] > 13)
-    lines.append(f"결론: 13개 항목 가운데 통과 {sum(1 for i in core if i['status'] == '통과')}, 실패 {sum(1 for i in core if i['status'] == '실패')}, 확인하지 못함 {sum(1 for i in core if i['status'] == '확인하지 못함')}. 추가 확인은 {extras_status}. `ios/scripts/verify.sh` 가 {env.get('date', '?')}에 돌려 쓴 문서예요. 실제로 돌린 것만 통과로 셌고, 건너뛴 테스트나 빠진 결과는 통과로 세지 않았어요.")
+    rerun = load(os.path.join(out_dir, "lanes.json"), {})
+    rerun_note = f" 앞선 실행({rerun.get('previous', '?')})에서 통과한 갈래를 가져오고 실패한 갈래만 다시 돌려 합친 결과예요(아래 '다시 돌린 갈래')." if rerun else ""
+    lines.append(f"결론: 13개 항목 가운데 통과 {sum(1 for i in core if i['status'] == '통과')}, 실패 {sum(1 for i in core if i['status'] == '실패')}, 확인하지 못함 {sum(1 for i in core if i['status'] == '확인하지 못함')}. 추가 확인은 {extras_status}. `ios/scripts/verify.sh` 가 {env.get('date', '?')}에 돌려 쓴 문서예요. 실제로 돌린 것만 통과로 셌고, 건너뛴 테스트나 빠진 결과는 통과로 세지 않았어요.{rerun_note}")
     lines.append("")
     lines.append(f"- 맥: macOS {env.get('macos', '?')}, Xcode {env.get('xcodeVersion', '?')}(빌드 {env.get('xcodeBuild', '?')}), SDK {env.get('sdk', '?')}, XcodeGen {env.get('xcodegen', '?')}")
     dirty_note = ""
@@ -975,6 +1000,9 @@ def cmd_render(out_dir, doc_path):
     if env.get("verifyMode"):
         overlap = " 동시에 돈 묶음의 걸린 시간은 다른 시뮬레이터가 함께 돌 때 잰 것이에요. 박자, 빠른 누름, 글자 크기, 다리 테스트와 22번 누름 측정은 다른 실행과 겹치지 않아요." if env["verifyMode"].startswith("동시") else ""
         lines.append(f"- 화면 테스트 돌리는 방식: {env['verifyMode']}.{overlap}")
+    if rerun:
+        again = [v.get("lane", "?") for v in rerun.get("lanes", []) if v.get("state") == "다시 돌림"]
+        lines.append(f"- 다시 돌린 갈래: {', '.join(again) or '없음'}(이번 실행 {rerun.get('this', '?')}, 시작 {env.get('startedAt', '?')}). 나머지 갈래는 앞선 실행의 결과를 가져왔어요. 두 실행 모두 커밋 {rerun.get('commit', '?')}, 커밋하지 않은 바뀜 없음, 같은 Xcode 와 런타임이에요.")
     lines.append(f"- 데스크톱 폴더 대응: 테스트 빌드에만 링커 설정 `-Wl,-S`(디버그 맵 빼기)를 덧붙였어요. 테스트 바이너리의 디버그 맵 항목 {env.get('testDebugMapEntries', '?')}개(0이어야 해요). 이유는 docs/ios_결정기록.md 에 있어요. 앱 코드와 프로젝트 설정은 그대로예요.")
     lines.append("")
     lines.append("| 번호 | 항목 | 결과 | 숫자 | 최소 기준 |")
@@ -982,6 +1010,23 @@ def cmd_render(out_dir, doc_path):
     for i in items:
         lines.append(f"| {i['no']} | {i['title']} | {i['status']} | {esc(i['numbers'])} | {esc(i['criteria'])} |")
     lines.append("")
+    if rerun:
+        lines.append("## 다시 돌린 갈래")
+        lines.append("")
+        lines.append(f"`SA_VERIFY_RERUN` 으로 앞선 결과 폴더 {rerun.get('previous', '?')}(시작 {rerun.get('previousStartedAt', '?')})를 이어 썼어요. 갈래마다 결과를 낸 실행과 그 실행의 시작 시각이에요. 판정과 종료 코드는 합친 결과로 냈어요.")
+        lines.append("")
+        lines.append("| 갈래 | 결과 | 결과를 낸 실행 | 그 실행의 시작 시각 | 앞선 실행에서 |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for v in rerun.get("lanes", []):
+            name = v.get("lane", "?")
+            if v.get("state") == "가져옴":
+                lines.append(f"| {name} | 가져옴 | {v.get('from', '?')} | {v.get('startedAt', '?')} | 통과 |")
+            else:
+                lines.append(f"| {name} | {v.get('state', '?')} | {rerun.get('this', '?')} | {env.get('startedAt', '?')} | {esc(str(v.get('previous', '?'))[:300])} |")
+        if look_debug_ui:
+            lines.append("")
+            lines.append("main 을 가져오고 Release 모양을 다시 돌려서, 견줄 Debug 모양(LookTests)을 Release 바로 앞에서 새로 찍었어요(look-debug). 15번은 그 둘로 판정했어요.")
+        lines.append("")
     lines.append("## 실기기와 제출용 빌드")
     lines.append("")
     lines.append("- 실제 아이폰에서 켜기, 서명한 빌드, Archive 와 App Store Connect 업로드: 확인하지 못함(서명 팀과 Apple 계정을 쓰지 않는다는 지시). 사람이 docs/ios_실기기_확인표.md 로 확인해요.")
@@ -995,7 +1040,7 @@ def cmd_render(out_dir, doc_path):
     main_dark_ui = load(os.path.join(out_dir, "ui-main-dark.json"), {})
     se_dark_ui = load(os.path.join(out_dir, "ui-se-dark.json"), {})
     release_look_ui = load(os.path.join(out_dir, "ui-release-look.json"), {})
-    for label, res in (("단위", unit), ("단위(iOS 18)", unit18), ("화면", main_ui), ("화면(박자, 혼자)", main_timing_ui), ("화면(어두운 화면)", main_dark_ui), ("화면", live), ("화면", se_ui), ("화면(어두운 화면)", se_dark_ui), ("화면", ipad_ui), ("화면(iOS 18)", ios18_ui), ("화면(iOS 18, 박자, 혼자)", ios18_timing_ui), ("화면(Release 모양)", release_look_ui), ("화면(Release)", release_ui), ("화면(3-2 기록, iOS 18)", held18_ui), ("화면(3-2 기록, iOS 26)", held26_ui)):
+    for label, res in (("단위", unit), ("단위(iOS 18)", unit18), ("화면", main_ui), ("화면(박자, 혼자)", main_timing_ui), ("화면(어두운 화면)", main_dark_ui), ("화면", live), ("화면", se_ui), ("화면(어두운 화면)", se_dark_ui), ("화면", ipad_ui), ("화면(iOS 18)", ios18_ui), ("화면(iOS 18, 박자, 혼자)", ios18_timing_ui), ("화면(Debug 모양, 다시 찍음)", look_debug_ui), ("화면(Release 모양)", release_look_ui), ("화면(Release)", release_ui), ("화면(3-2 기록, iOS 18)", held18_ui), ("화면(3-2 기록, iOS 26)", held26_ui)):
         for t in tests_of(res):
             dur = t.get("duration")
             lines.append(f"| {label} | {t['suite']}.{t['name']} | {res.get('device', '')} | {t['result']} | {dur:.1f} |" if isinstance(dur, (int, float)) else f"| {label} | {t['suite']}.{t['name']} | {res.get('device', '')} | {t['result']} | |")
@@ -1154,7 +1199,7 @@ def cmd_render(out_dir, doc_path):
     with open(doc_path, "w", encoding="utf-8") as f:
         f.writelines(line + "\n" for line in guarded)
     print(json.dumps({"items": [(i["no"], i["status"]) for i in items]}, ensure_ascii=False))
-    sys.exit(0 if not total_fail and held_status == "통과" else 1)
+    sys.exit(0 if not total_fail and held_status in ("통과", HELD_SKIPPED) else 1)
 
 
 def esc(text):
@@ -1507,22 +1552,34 @@ def no_strike_text(text):
     return "".join(pieces)
 
 
+def _int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
 def pick(rows, kind, **match):
     return [r for r in rows if r.get("kind") == kind and all(r.get(k) == v for k, v in match.items())]
+
+
+def animations_note(row):
+    # UIKit 애니메이션을 끄고 잰 숫자(-SANoAnimations)는 켜고 잰 앞선 실행의 숫자와 바로 견주지 않게 표시한다. 판정에는 쓰지 않는다.
+    return "(애니메이션 끔)" if row.get("animationsOff") is True else ""
 
 
 def flow_numbers(rows):
     f = pick(rows, "flow", device="iphone17")
     if not f:
         return ""
-    return f". 흐름 {f[-1].get('seconds', 0):.0f}초, 햅틱 메시지 {f[-1].get('haptics')}번(받아들인 키 누름 49번), 계단 {f[-1].get('steps')}개"
+    return f". 흐름 {f[-1].get('seconds', 0):.0f}초{animations_note(f[-1])}, 햅틱 메시지 {f[-1].get('haptics')}번(받아들인 키 누름 49번), 계단 {f[-1].get('steps')}개"
 
 
 def restart_numbers(rows):
     r = pick(rows, "restart")
     if not r:
         return ""
-    return f". 12번째 답 키 누름이 끝난 뒤(XCUITest 가 앱이 쉬는 것을 확인한 뒤) store.json 에 12개가 보이기까지 {r[-1].get('secondsUntilSaved', 0):.2f}초"
+    return f". 12번째 답 키 누름이 끝난 뒤(XCUITest 가 앱이 쉬는 것을 확인한 뒤) store.json 에 12개가 보이기까지 {r[-1].get('secondsUntilSaved', 0):.2f}초{animations_note(r[-1])}"
 
 
 def rhythm_numbers(rows):

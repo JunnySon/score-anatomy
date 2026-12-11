@@ -409,7 +409,7 @@ test('저장이 안 되는 브라우저에서도 화면은 동작한다', async 
   await page.getByRole('button', { name: '맞아요, 다음으로' }).click();
   await page.getByRole('button', { name: '없어요, 채점하기' }).click();
   await expect(page.getByTestId('score')).toHaveText('78점');
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await page.getByRole('link', { name: '분석', exact: true }).click();
   await expect(page.getByText('이 브라우저에서는 기록을 저장하지 못했어요. 화면은 그대로 쓸 수 있어요.')).toBeVisible();
   await expect(page.getByTestId('history-item')).toContainText('78점');
 });
@@ -472,9 +472,9 @@ test('기기 설정을 따른다: 어두운 화면, 움직임 줄이기, 확대 
   await openApp(page, '/');
   const bgOf = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.emulateMedia({ colorScheme: 'light' });
-  expect(await bgOf()).toBe('rgb(255, 255, 255)');
+  expect(await bgOf()).toBe('rgb(252, 251, 255)');
   await page.emulateMedia({ colorScheme: 'dark' });
-  expect(await bgOf()).toBe('rgb(17, 19, 21)');
+  expect(await bgOf()).toBe('rgb(27, 25, 36)');
   // 앱 안에 화면 색을 바꾸는 버튼은 없다.
   await expect(page.getByRole('button', { name: /다크|어두운|라이트|밝은|테마/ })).toHaveCount(0);
 

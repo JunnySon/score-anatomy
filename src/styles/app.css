@@ -213,6 +213,8 @@ a {
   align-items: center;
   gap: var(--s2);
   min-height: var(--touch);
+  /* 검산 노트: 제목 줄 아래 1px 선. 테두리 대신 안쪽 그림자로 그어 제목 줄 높이(48px)가 그대로다. */
+  box-shadow: inset 0 -1px 0 var(--line);
   padding-top: env(safe-area-inset-top);
   padding-left: max(var(--s1), env(safe-area-inset-left));
   padding-right: max(var(--s1), env(safe-area-inset-right));
@@ -248,7 +250,7 @@ a {
   transition: background-color var(--t);
 }
 .icon-btn:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 
 .body {
@@ -347,38 +349,61 @@ a {
 }
 
 .tabs {
-  display: flex;
-  gap: var(--s2);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* 조작 요소 사이 간격 8px(e2e/audit.ts). 360px 폭에서도 탭 하나의 폭이 48px 을 넘는다. */
+  column-gap: var(--s2);
   border-top: 1px solid var(--line);
+  padding: 0 max(var(--s2), env(safe-area-inset-right)) 0 max(var(--s2), env(safe-area-inset-left));
 }
+/* 아래 탭 다섯 개(사용자 결정 2026-12-08, 검산 노트 시안의 아이콘과 이름). 높이는 두 탭이던 때의 56px 그대로라
+   아래 띠의 높이와 그 위 본문의 자리가 바뀌지 않는다. 글자는 13px(캡션)보다 작게 쓰지 않는다. */
 .tab {
   position: relative;
-  flex: 1;
+  min-width: 0;
   min-height: 56px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: var(--fs-sub);
-  line-height: var(--lh-sub);
-  font-weight: 400;
+  gap: 2px;
+  font-size: var(--fs-cap);
+  line-height: var(--lh-cap);
+  font-weight: 500;
   color: var(--text-sub);
   text-decoration: none;
+  text-align: center;
+  overflow-wrap: anywhere;
   transition: background-color var(--t);
 }
+.tab__icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .tab[aria-current='page'] {
-  color: var(--text);
+  color: var(--accent);
+  font-weight: 700;
+}
+.tab[aria-current='page'] .tab__icon {
+  stroke-width: 2;
 }
 .tab[aria-current='page']::before {
   content: '';
   position: absolute;
   top: -1px;
-  left: 30%;
-  right: 30%;
-  height: 3px;
+  left: 50%;
+  width: 22px;
+  margin-left: -11px;
+  height: 2px;
   background: var(--accent);
 }
 .tab:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 
 /* 버튼 */
@@ -419,8 +444,9 @@ details > summary:active {
 .btn--primary {
   min-height: var(--main-h);
   width: 100%;
-  background: var(--accent);
-  color: var(--on-accent);
+  border: 1px solid var(--primary-line);
+  background: var(--primary-bg);
+  color: var(--primary-fg);
 }
 .btn--primary:active {
   filter: brightness(0.92);
@@ -432,7 +458,7 @@ details > summary:active {
   color: var(--text);
 }
 .btn--secondary:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 /* 눌린 보조 버튼: 표면색 상자, 카드, 키패드 위 안내 판 안에서는 바탕(표면색)과 같아지지 않게 경계선 색으로 바뀐다(칩, 고르는 줄, 추정 배지와 같은 규칙). */
 .box .btn--secondary:active,
@@ -449,7 +475,7 @@ details > summary:active {
   font-weight: 400;
 }
 .btn--text:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .btn--block {
   width: 100%;
@@ -507,7 +533,7 @@ details > summary:active {
   transition: background-color var(--t);
 }
 .badge-btn:active .badge {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .box .badge-btn:active .badge,
 .card .badge-btn:active .badge {
@@ -535,20 +561,25 @@ details > summary:active {
 }
 
 /* 카드와 상자: 표면색(지시서 5장). 그 안의 안내문은 배경색으로 바꿔서 구분한다. 입력 칸은 표면색 그대로 두고 테두리로 구분한다. */
+/* 검산 노트: 카드는 그림자 없이 1px 선으로 가른다. 테두리 대신 안쪽 그림자로 그어 카드 안 기하(칩, 막대 자리)가 움직이지 않게 한다. */
 .card {
   border-radius: var(--r-card);
   padding: var(--s4);
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
   --under: var(--surface);
 }
-.card .msg,
-.card .btn--text:active {
+.card .msg {
   background: var(--bg);
+}
+.card .btn--text:active {
+  background: var(--press-surface);
 }
 .box {
   border-radius: var(--r-card);
   padding: var(--s4);
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .msg {
@@ -568,11 +599,11 @@ details > summary:active {
   margin-bottom: var(--s4);
 }
 .notice .btn--text:active {
-  background: var(--bg);
+  background: var(--press-surface);
 }
 /* 시험 선택 화면의 받은 시험 자료 안내(작업 지시서 3의 5-4): 정정 알림과 같은 중립 안내 모양이다. 안의 글자 버튼은 누를 때 배경색으로 구분한다. */
 .remote-notice .btn--text:active {
-  background: var(--bg);
+  background: var(--press-surface);
 }
 /* 쓸 수 없는 동안(aria-disabled)의 글자 버튼은 잠긴 키처럼 눌림 색을 보이지 않는다(받은 자료 안내의 "새로 확인"이 응답을 기다리는 동안).
    상자, 카드, 안내 안의 글자 버튼 눌림 색과 겨루므로 그 규칙들보다 뒤에 둔다. */
@@ -606,9 +637,9 @@ details > summary:active {
   padding: calc(var(--s2) - 1px) calc(var(--s3) - 1px);
   font-weight: 600;
 }
-/* 눌린 고르는 줄: 배경색인 곳에서는 표면색, 표면색 상자와 카드 안에서는 경계선 색으로 바뀐다. */
+/* 눌린 고르는 줄: 배경색인 곳에서는 눌림 색(--press-bg), 표면색 상자와 카드 안에서는 경계선 색으로 바뀐다. */
 .opt:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .box .opt:active,
 .card .opt:active {
@@ -682,6 +713,7 @@ details > summary:active {
    폭이 늘면 옆 칩이 밀려서, 같은 자리를 다시 눌렀을 때 다른 칩이 눌린다. */
 .chip[aria-checked='true'] {
   border: 2px solid var(--accent);
+  background: var(--accent-soft);
   padding: 0 calc(var(--s4) - 1px - (var(--check) + var(--s1)) / 2);
 }
 .chip__check {
@@ -693,9 +725,9 @@ details > summary:active {
 .chip[aria-checked='true'] .chip__check {
   display: inline-flex;
 }
-/* 눌린 칩: 바탕이 배경색인 곳에서는 표면색, 표면색 상자(등급컷 상자) 안에서는 경계선 색으로 바뀐다. */
+/* 눌린 칩: 바탕이 배경색인 곳에서는 눌림 색(--press-bg), 표면색 상자(등급컷 상자) 안에서는 경계선 색으로 바뀐다. */
 .chip:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .box .chip:active,
 .card .chip:active {
@@ -811,11 +843,14 @@ details > summary:active {
   font-weight: 400;
   padding: 3px 0;
 }
-/* 지금 칸: 포인트색 윤곽에 옅은 면을 더한다. */
+/* 지금 칸: 포인트색 2px 안쪽 윤곽에 옅은 면을 더하고, 번호도 포인트색으로 쓴다(검산 노트). */
 .cell[aria-current='true'] {
   border: 2px solid var(--accent);
   padding: 1px;
   background: var(--accent-soft);
+}
+.cell[aria-current='true'] .cell__no {
+  color: var(--accent);
 }
 .cell[aria-current='true']:active {
   background: var(--line);
@@ -866,14 +901,20 @@ details > summary:active {
   margin-top: var(--s2);
 }
 
-/* 키패드 */
+/* 키패드. 아래 띠의 판은 검산 노트처럼 옅은 보라 면(--accent-soft)이고, 키는 흰 표면에 1px 윤곽, 4px 모서리다.
+   판 위의 테두리는 옅은 보라 위에서도 3:1 을 지키는 --pad-outline 으로 바꾼다(판 안 키, 안내 판의 버튼과 안내문 띠).
+   판의 바탕은 화면 맨 아래 화소까지 이어진다(.dock:has(> .pad:last-child), iOS WebFixScreenTests 의 판 아래 색). 키 크기와 자리는 그대로다. */
 .pad {
   flex: none;
   display: grid;
   gap: var(--s2);
   padding: var(--s2) max(var(--gutter), env(safe-area-inset-right)) var(--s2) max(var(--gutter), env(safe-area-inset-left));
   border-top: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--accent-soft);
+}
+.pad:not(.pad--sheet),
+.pad-msg {
+  --outline: var(--pad-outline);
 }
 .pad--sheet {
   border-top: 0;
@@ -883,7 +924,7 @@ details > summary:active {
 .pad-msg {
   padding: var(--s2) max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
   border-top: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--accent-soft);
 }
 .pad-msg .msg {
   background: var(--bg);
@@ -915,8 +956,8 @@ details > summary:active {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--outline);
-  border-radius: var(--r-btn);
-  background: var(--bg);
+  border-radius: var(--r-chip);
+  background: var(--surface);
   font-weight: 600;
   transition:
     background-color var(--t),
@@ -1234,6 +1275,81 @@ details > summary:active {
   min-height: var(--touch);
 }
 
+/* 점수 해부: 검산 노트의 모눈 종이 상자(시안 calc-paper). 위아래 1px 진한 선은 안쪽 그림자로 그어 높이를 더하지 않는다.
+   모눈은 ::before 로 깐다. 상자 자신에 background-image 를 주면 e2e/audit.ts 가 그 위 글자를 무늬 바탕 글자로 센다.
+   좌우는 바깥으로 10px 넓혀 안쪽 글자 폭(범례 줄바꿈)은 그대로 둔다. 위아래 여백(8px, 6px)은 아래 표시 행의 위 틈(8px)과
+   첫 행의 위 선(1px), 등급컷 상자의 위 틈(24px 를 16px 로)에서 덜어 내어, 맨 위에서 1등급 칩이 아래 띠 쪽으로 내려가지 않는다. */
+.paper {
+  position: relative;
+  isolation: isolate;
+  margin: 0 -10px;
+  padding: var(--s2) 10px 6px;
+  background: var(--bg);
+  box-shadow:
+    inset 0 1px 0 var(--outline),
+    inset 0 -1px 0 var(--outline);
+  --under: var(--bg);
+}
+.paper::before {
+  content: '';
+  position: absolute;
+  inset: 1px 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 35%, transparent) 1px, transparent 1px);
+  background-size: 17px 17px;
+  pointer-events: none;
+}
+/* 상자 아래 선이 첫 표시 행의 위 선을 맡는다. */
+.paper-rows > :first-child {
+  border-top: 0;
+}
+/* 계단: 검산 노트 시안의 steps-notes. 큰 제목, 단원 이름 앞 번호의 밑줄(번호와 이름은 한 조각 글자라 ::first-letter 로 그린다),
+   1순위 단원은 더 큰 이름과 위쪽 굵은 머리선, 할 일 상자는 옅은 보라 면과 위쪽 2px 포인트색 선.
+   시안의 줄 공책 선은 넣지 않는다. 할 일 상자는 글자 크기와 줄 수가 섞여 있어 고른 간격의 선이 글자를 가로지른다. */
+.steps-title {
+  font-size: var(--fs-num);
+  line-height: var(--lh-num);
+  font-weight: 750;
+}
+.step__title::first-letter {
+  color: var(--accent);
+  text-decoration: underline 1.5px var(--accent);
+  text-underline-offset: 4px;
+}
+.step--first {
+  box-shadow:
+    inset 0 2px 0 var(--text),
+    inset 0 0 0 1px var(--line);
+}
+.step--first .step__title {
+  font-size: var(--fs-num);
+  line-height: var(--lh-num);
+}
+.todo {
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  border-top: 2px solid var(--accent);
+  background: var(--accent-soft);
+  --under: var(--accent-soft);
+}
+.todo__title {
+  font-size: var(--fs-sub);
+  line-height: var(--lh-sub);
+  font-weight: 700;
+  color: var(--accent);
+}
+.card .todo .btn--text:active {
+  background: var(--surface);
+}
+/* 받은 점수: 시안의 합계처럼 포인트색 글자와 이중 밑줄. 밑줄은 글자 장식이라 높이를 더하지 않는다. */
+.hero--sum {
+  color: var(--accent);
+  text-decoration: underline double var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
 /* 펼침 설명 */
 details > summary {
   list-style: none;
@@ -1248,13 +1364,13 @@ details > summary {
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--t);
 }
-/* 눌린 펼침 설명: 글자 버튼과 같이 배경색인 곳에서는 표면색, 표면색 상자와 카드 안에서는 배경색으로 바뀐다. */
+/* 눌린 펼침 설명: 글자 버튼과 같이 배경색인 곳에서는 --press-bg, 표면색 상자와 카드 안에서는 --press-surface 로 바뀐다. */
 details > summary:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 .box details > summary:active,
 .card details > summary:active {
-  background: var(--bg);
+  background: var(--press-surface);
 }
 details > summary::-webkit-details-marker {
   display: none;
@@ -1299,7 +1415,8 @@ details[open] > summary::after {
   max-height: 92%;
   overflow-y: auto;
   background: var(--bg);
-  border-top: 1px solid var(--line);
+  /* 검산 노트: 둥근 모서리 대신 위쪽 2px 포인트색 선(tokens.css 의 --r-sheet 0px). */
+  border-top: 2px solid var(--accent);
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   /* 바텀시트는 떠 있는 면이라 위쪽으로 옅은 그림자를 드리운다(아래 고정 띠와 같은 값). */
   box-shadow: var(--shadow-float);
@@ -1392,7 +1509,70 @@ details[open] > summary::after {
   margin-top: var(--s6);
 }
 
-/* 시작 화면: 이름 옆의 칸 그림, 쓰는 법 네 걸음 요약 */
+/* 시작 화면: 표지(검산 노트 시안의 cover), 이름 옆의 칸 그림, 쓰는 법 네 걸음 요약, 결과 미리보기 메모, 기록 안내 줄.
+   표지는 화면 폭 끝까지 닿는 옅은 보라 면이고 왼쪽에 세로 이중선이 있다. 무늬 바탕(background-image)은 쓰지 않는다
+   (e2e/audit.ts 가 무늬 위 글자를 대비를 잴 수 없는 글자로 본다). 높이를 늘리면 393x759 웹뷰에서 시작 화면이 스크롤된다. */
+.cover {
+  position: relative;
+  margin: calc(-1 * (var(--s6) + env(safe-area-inset-top))) calc(-1 * max(var(--gutter), env(safe-area-inset-right))) 0
+    calc(-1 * max(var(--gutter), env(safe-area-inset-left)));
+  padding: calc(var(--s3) + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) var(--s5)
+    calc(max(var(--gutter), env(safe-area-inset-left)) + 6px);
+  padding-bottom: var(--s4);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
+  --under: var(--accent-soft);
+}
+.cover::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(max(var(--gutter), env(safe-area-inset-left)) - 11px);
+  width: 3px;
+  border-left: 1px solid var(--outline);
+  border-right: 1px solid var(--line);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.cover__title {
+  margin-top: var(--s3);
+  font-size: var(--fs-num);
+  line-height: var(--lh-num);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.cover__lead {
+  margin-top: var(--s2);
+  font-size: var(--fs-sub);
+  line-height: var(--lh-sub);
+}
+/* 시작 화면의 구역: 위쪽 굵은 머리선(시안의 정의 목록 머리선) */
+.start-sec {
+  margin-top: var(--s4);
+  padding-top: var(--s3);
+  border-top: 1.5px solid var(--text);
+}
+.start-sec__title,
+.memo__title {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 700;
+}
+/* 왼쪽 선으로 묶은 메모(시안의 "채점한 뒤에는") */
+.memo {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--outline);
+}
+/* 시작 화면의 본문 아래 여백은 기본(24px)보다 좁게 둔다. 마지막 줄이 글자 한 줄이라 아래 띠와 붙어 보이지 않는다. */
+.body--start {
+  padding-bottom: var(--s4);
+}
+.lock-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .brand {
   display: flex;
   flex-wrap: wrap;
@@ -1430,6 +1610,8 @@ details[open] > summary::after {
   height: 56px;
   border-radius: var(--r-card);
   background: var(--surface);
+  /* 흰 칸이 옅은 종이 위에서 묻히지 않게 1px 선을 안쪽에 긋는다(크기는 그대로). */
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .steps4__label {
   font-size: var(--fs-cap);
@@ -1501,10 +1683,10 @@ details[open] > summary::after {
   border-radius: var(--r-btn);
   transition: background-color var(--t);
 }
-/* 눌린 기록 줄: 배경색 위라 표면색으로 바뀐다(누르는 순간 바로, 손을 떼면 --t 동안 돌아감).
+/* 눌린 기록 줄: 배경색 위라 눌림 색(--press-bg)으로 바뀐다(누르는 순간 바로, 손을 떼면 --t 동안 돌아감).
    시험을 찾지 못한 기록 자리(div.hitem__open)는 누를 수 없어서 버튼에만 건다. */
 button.hitem__open:active {
-  background: var(--surface);
+  background: var(--press-bg);
 }
 
 /* 움직임 줄이기 설정을 따른다 */
@@ -1517,4 +1699,64 @@ button.hitem__open:active {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* 과외와 커뮤니티 탭(src/screens/Tutor.tsx, Community.tsx). 구역은 굵은 머리선으로 가르고, 카드 그림자는 쓰지 않는다. */
+.tsec {
+  border-top: 1.5px solid var(--text);
+  padding-top: var(--s3);
+}
+.tsec__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 700;
+}
+/* 과외의 단원 묶음 이름(틀린 문항을 단원별로 묶고 단원마다 다시 풀기 버튼을 둔다). */
+.tunit__name {
+  font-size: var(--fs-sub);
+  line-height: var(--lh-sub);
+  font-weight: 600;
+  color: var(--text);
+}
+/* 틀린 문항 번호 칸. 번호만 적고 누르는 곳이 아니다. */
+.nos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.nos__cell {
+  min-width: var(--touch);
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--outline);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* 커뮤니티의 고정 안내: 왼쪽 선 메모 */
+.tnote {
+  border-left: 3px solid var(--accent);
+  padding: var(--s1) 0 var(--s1) var(--s3);
+  color: var(--text);
+}
+/* 아직 열지 않은 화면의 빈 상태 */
+.tempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s6) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  text-align: center;
+  color: var(--text-sub);
+}
+.tempty .tab__icon {
+  width: 32px;
+  height: 32px;
+  color: var(--text-sub);
 }

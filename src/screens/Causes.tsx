@@ -48,7 +48,7 @@ export function Causes({ h, grade }: { h: SessionHandle; grade: Grade }) {
   return (
     <Screen
       top={<TopBar back={h.path('/score')} title={S.causes.top} />}
-      tabs="current"
+      tabs="analysis"
       // 정정된 판이 오면 틀린 문항 카드가 빠지거나 더해져 아래 카드의 자리가 옮겨 간다. 그때 누른 것이 다른 문항의 원인으로 들어가지 않게 한다(별도 검토 A3).
       shiftKey={examShiftKey(exam)}
       actions={

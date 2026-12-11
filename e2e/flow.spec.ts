@@ -244,7 +244,7 @@ for (const mode of ['keypad', 'rows'] as const) {
     await expect(page.getByTestId('step-1').getByTestId('retry-status')).toContainText('20번: 2번째로 넣은 답이 맞음');
 
     // 기록에 78점으로 남고, 새로 열어도 그대로다.
-    await page.getByRole('link', { name: '기록' }).click();
+    await page.getByRole('link', { name: '분석', exact: true }).click();
     await expectHash(page, '/history');
     await expect(page.getByTestId('history-item')).toHaveCount(1);
     await expect(page.getByTestId('history-item')).toContainText('예시 시험 A');

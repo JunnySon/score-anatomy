@@ -140,7 +140,7 @@ test('정답만 다른 두 빌드의 화면이 "정답 보기" 전에는 완전�
 
   // 기록, 시작, 예시 결과, 입력 화면으로 돌아간 상태
   await both(async (p) => {
-    await p.getByRole('link', { name: '기록', exact: true }).click();
+    await p.getByRole('link', { name: '분석', exact: true }).click();
     await expectHash(p, '/history');
   });
   await same('기록');

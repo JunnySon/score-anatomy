@@ -84,5 +84,15 @@ export function GlyphEmpty() {
   );
 }
 
+/** 시작 화면의 기록 안내 줄 앞 자물쇠(검산 노트 시안의 잠금 안내). 글자 색을 따른다. */
+export function LockGlyph() {
+  return (
+    <svg className="glyph glyph--lock" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true" focusable="false">
+      <rect x="5" y="10" width="14" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+    </svg>
+  );
+}
+
 /** 쓰는 법의 네 걸음 그림. 시작 화면의 요약이 쓰고, 쓰는 법 바텀시트도 같은 그림을 쓴다. */
 export const STEP_GLYPHS = [GlyphInput, GlyphMark, GlyphAnatomy, GlyphSteps] as const;

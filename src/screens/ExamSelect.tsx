@@ -81,7 +81,7 @@ export function ExamSelect() {
   return (
     <Screen
       top={<TopBar back="/" title={S.start.pick} />}
-      tabs="current"
+      tabs="home"
       // 고를 때마다 아래 질문이 나타나고 화면이 저절로 스크롤된다. 연달아 누른 것이 그 자리에 온 다른 선택지에 닿지 않게 한다.
       // 넘겨받은 새 자료로 시험 목록이 바뀌면(seq) 선택지의 자리가 옮겨 갈 수 있어서 그때도 막는다.
       guardKey={`${examId ?? ''}/${graded ?? ''}/${seen ?? ''}/${remote?.seq ?? ''}`}

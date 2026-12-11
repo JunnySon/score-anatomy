@@ -62,7 +62,7 @@ export function Retry({ h, grade, typeId }: { h: SessionHandle; grade: Grade; ty
   if (!step || !target) {
     padHere.current = false;
     return (
-      <Screen top={<TopBar back={stepsPath} title={S.steps.top} />} tabs="current">
+      <Screen top={<TopBar back={stepsPath} title={S.steps.top} />} tabs="analysis">
         <p>{S.retry.nothing}</p>
       </Screen>
     );
@@ -204,7 +204,7 @@ export function Retry({ h, grade, typeId }: { h: SessionHandle; grade: Grade; ty
         ) : undefined
       }
       actions={actions}
-      tabs={done || selfMode ? 'current' : undefined}
+      tabs={done || selfMode ? 'analysis' : undefined}
     >
       <div className="inline">
         <p className="sub" data-testid="retry-progress">

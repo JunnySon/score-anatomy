@@ -19,6 +19,8 @@ export type RouteName =
   | 'retry'
   | 'history'
   | 'settings'
+  | 'tutor'
+  | 'community'
   | 'test'
   | 'unknown';
 
@@ -32,7 +34,7 @@ export interface Route {
   raw: string;
 }
 
-const NAMES: RouteName[] = ['exams', 'input', 'review', 'marks', 'score', 'causes', 'anatomy', 'steps', 'retry', 'history', 'settings', 'test'];
+const NAMES: RouteName[] = ['exams', 'input', 'review', 'marks', 'score', 'causes', 'anatomy', 'steps', 'retry', 'history', 'settings', 'tutor', 'community', 'test'];
 
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#/, '');
@@ -145,7 +147,7 @@ export function navigate(path: string, opts: { replace?: boolean } = {}): void {
   setCurrent(target);
 }
 
-/** 설정 화면에 들어온 곳(작업 지시서 8 고침 3의 1-5 2번). 뒤로 가는 곳과 지금 탭을 정한다. */
+/** 설정 화면에 들어온 곳(작업 지시서 8 고침 3의 1-5 2번). 뒤로 가는 곳만 정한다(아래 탭 다섯 개에서는 설정 탭이 늘 지금 탭이다). */
 export type SettingsFrom = 'start' | 'history';
 
 /** 설정 화면의 주소. 기록 화면에서 들어오면 돌아갈 곳을 주소에 적는다(#/settings?from=history). */

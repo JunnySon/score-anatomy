@@ -389,7 +389,7 @@ test('app-test: 점수가 바뀌는 정답 정정: 켜져 있는 동안 정정�
   await expect(page.getByTestId('correction-note')).toHaveText(TEST_NOTE);
   await expectCleanText(page, '점수(정정 알림, 점수가 바뀜)');
   // 기록 화면: 확인하기 전에는 그 기록에 "정답 정정으로 다시 채점됨"을 붙이고 열기 버튼 이름에도 넣는다.
-  await page.getByRole('link', { name: S.tabs.history, exact: true }).click();
+  await page.getByRole('link', { name: S.tabs.analysis, exact: true }).click();
   await expectHash(page, '/history');
   await expect(page.getByTestId('history-corrected')).toHaveText(S.history.corrected);
   const detail = `${CREATED_DATE}, 81점`;
@@ -405,7 +405,7 @@ test('app-test: 점수가 바뀌는 정답 정정: 켜져 있는 동안 정정�
   await gotoHash(page, '/score');
   await expectHash(page, '/score');
   await expect(page.getByTestId('correction-notice')).toHaveCount(0);
-  await page.getByRole('link', { name: S.tabs.history, exact: true }).click();
+  await page.getByRole('link', { name: S.tabs.analysis, exact: true }).click();
   await expectHash(page, '/history');
   await expect(page.getByTestId('history-corrected')).toHaveCount(0);
   await expect(page.getByRole('button', { name: S.history.open(TITLE, detail), exact: true })).toBeVisible();
@@ -477,7 +477,7 @@ test('app-test: 채점 흔적(gradedWith)이 없는 옛 기록에 정답이 정�
   await openBundle(page, 'app-test', { bridge: 2, store: storeOf([record]), remote: remoteData(1, AT_2010, [fixed]) });
   // 정답 판이 2 이상이라 예전 점수를 알 수 없어서 조용히 채우지 않는다.
   for (const r of await savedRecords(page, record.id as string)) expect(r.gradedWith).toBeUndefined();
-  await page.getByRole('link', { name: S.tabs.history, exact: true }).click();
+  await page.getByRole('link', { name: S.tabs.analysis, exact: true }).click();
   await expectHash(page, '/history');
   await expect(page.getByTestId('history-corrected')).toHaveText(S.history.corrected);
   await page.getByRole('button', { name: S.history.openCorrected(TITLE, `${CREATED_DATE}, 81점`), exact: true }).click();
@@ -493,7 +493,7 @@ test('app-test: 채점 흔적(gradedWith)이 없는 옛 기록에 정답이 정�
   await page.getByTestId('correction-ack').click();
   await expect(page.getByTestId('correction-notice')).toHaveCount(0);
   await expect.poll(async () => (await lastRecord(page, record.id as string))?.gradedWith).toEqual({ answersRev: 2, score: 81 });
-  await page.getByRole('link', { name: S.tabs.history, exact: true }).click();
+  await page.getByRole('link', { name: S.tabs.analysis, exact: true }).click();
   await expectHash(page, '/history');
   await expect(page.getByTestId('history-corrected')).toHaveCount(0);
   expectSameInput(await savedRecords(page, record.id as string), record.answers, record.marks);
@@ -975,7 +975,7 @@ test('app-test: 넘겨받은 시험의 기록을 그 자료 없이 다시 열면
   await openBundle(again, 'app-test', { bridge: 2, store: json });
   // 이어서 볼 기록이 없다(시험을 찾은 기록만 고른다). 기록 화면에는 그 기록 자리에 안내가 있고 지우기는 그대로다.
   await expect(again.getByRole('button', { name: S.start.resume })).toHaveCount(0);
-  await again.getByRole('link', { name: S.tabs.history, exact: true }).click();
+  await again.getByRole('link', { name: S.tabs.analysis, exact: true }).click();
   await expectHash(again, '/history');
   await expect(again.getByTestId('history-missing')).toHaveText(S.missingExam.body);
   expect(S.missingExam.body).toBe('시험 자료를 받으면 다시 볼 수 있어요.');

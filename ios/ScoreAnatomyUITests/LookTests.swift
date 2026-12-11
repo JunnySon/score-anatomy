@@ -148,7 +148,7 @@ final class LookTests: XCTestCase {
         toTop(handle)
         try shot(handle, "07-계단")
 
-        handle.web.links.matching(handle.exact("기록")).firstMatch.tap()
+        handle.web.links.matching(handle.exact("분석")).firstMatch.tap()
         XCTAssertTrue(handle.any("앱을 지우면 기록도 함께 지워져요.").waitForExistence(timeout: 8), "기록 화면")
         try shot(handle, "08-기록")
         // 맨 아래(준비 중인 기능 목록과 진행자용 링크가 있는 곳)까지 내린 것도 남긴다.

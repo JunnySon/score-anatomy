@@ -83,7 +83,7 @@ export function Marks({ h }: { h: SessionHandle }) {
       }
       layer={howTo.sheet}
       actions={actions}
-      tabs="current"
+      tabs="home"
       // "답 저장하기"가 같은 자리의 "기록 보기"로 바뀔 때, 연달아 누른 것이 새 버튼에 닿지 않게 한다.
       guardKey={saved ? 'saved' : 'open'}
       // 넘겨받은 새 판(정답 공개)으로 같은 자리의 "답 저장하기"나 "기록 보기"가 "채점하기"로 바뀌면, 학생이 누르지 않았어도 잠깐 막는다.

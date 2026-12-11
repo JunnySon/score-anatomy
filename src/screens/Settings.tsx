@@ -52,8 +52,8 @@ export function Settings({ from }: { from: SettingsFrom }) {
   return (
     <Screen
       top={<TopBar back={from === 'history' ? '/history' : '/'} title={S.settings.title} />}
-      // 들어온 곳의 탭을 지금 탭으로 둔다(다른 하위 화면처럼 탭 줄을 둔다).
-      tabs={from === 'history' ? 'history' : 'current'}
+      // 설정은 아래 탭 다섯 개 가운데 하나라서 들어온 곳과 상관없이 설정 탭이 지금 탭이다. 들어온 곳은 뒤로 가는 곳만 정한다.
+      tabs="settings"
       // 넘겨받은 새 자료로 받은 자료 안내 줄이 생기면 아래 버튼의 자리가 내려간다. 그때는 잠깐 막는다(기록 화면과 같다).
       shiftKey={appRemote ? 'remote' : 'none'}
       layer={

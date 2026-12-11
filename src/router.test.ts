@@ -33,6 +33,12 @@ describe('주소 읽기', () => {
     expect([demoSettings.demo, demoSettings.name]).toEqual([true, 'settings']);
     expect(parseHash('#/settingsx').name).toBe('unknown');
     expect(parseHash('#/history').name).toBe('history');
+    // 아래 탭 다섯 개의 새 주소(과외, 커뮤니티).
+    expect(parseHash('#/tutor').name).toBe('tutor');
+    expect(parseHash('#/community').name).toBe('community');
+    const demoTutor = parseHash('#/demo/tutor');
+    expect([demoTutor.demo, demoTutor.name]).toEqual([true, 'tutor']);
+    expect(parseHash('#/tutors').name).toBe('unknown');
     const retry = parseHash('#/retry/t03');
     expect([retry.name, retry.param]).toEqual(['retry', 't03']);
     const rows = parseHash('#/?input=rows');

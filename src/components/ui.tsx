@@ -80,17 +80,52 @@ export function TopBar({ back, onBack, title, right }: { back?: string; onBack?:
   );
 }
 
-export type TabName = 'current' | 'history';
+/**
+ * 아래 탭 다섯 개(사용자 결정 2026-12-08, docs/결정기록.md). 홈, 분석, 과외, 커뮤니티, 설정.
+ * 분석 탭은 결과 흐름(점수, 원인, 해부, 계단, 다시 풀기)과 기록 화면의 탭이고, 누르면 기록 화면으로 간다.
+ */
+export type TabName = 'home' | 'analysis' | 'tutor' | 'community' | 'settings';
+
+/** 탭 아이콘의 선 그림(검산 노트 시안의 nav-* 기호). 글자 이름이 함께 있어서 보조 기기에는 숨긴다. */
+const TAB_ICON_PATHS: Record<TabName, string[]> = {
+  home: ['m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z'],
+  analysis: ['M4 3.5v16a1 1 0 0 0 1 1h16M8 16v-4m5 4V7m5 9V9'],
+  tutor: ['M12 7c-2-2.4-5.8-3-9.5-2v14c3.6-1 7.3-.6 9.5 1.6 2.4-2.2 6-2.6 9.5-1.6V5c-3.7-1-7.5-.4-9.5 2zm0 0v13'],
+  community: [
+    'M15.5 13c0 .9-.8 1.6-1.7 1.6H8L4 18v-3.4h-.4A1.7 1.7 0 0 1 2 13V5.7C2 4.7 2.7 4 3.6 4h10.2c1 0 1.7.7 1.7 1.7z',
+    'M18.3 8.2h1.9c.9 0 1.8.8 1.8 1.8v6.6c0 1-.8 1.7-1.7 1.7H20v3l-3.8-3h-4.1c-1 0-1.7-.5-1.7-1.3',
+  ],
+  settings: ['m10 3-.6 2-1.8 1-2-.5-2.1 3.6 1.5 1.5v2.8l-1.5 1.5 2.1 3.6 2-.5 1.8 1 .6 2h4l.6-2 1.8-1 2 .5 2.1-3.6-1.5-1.5v-2.8l1.5-1.5-2.1-3.6-2 .5-1.8-1L14 3z'],
+};
+
+export function TabIcon({ name }: { name: TabName }) {
+  return (
+    <svg className="tab__icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      {TAB_ICON_PATHS[name].map((d) => (
+        <path key={d} d={d} />
+      ))}
+      {name === 'settings' ? <circle cx="12" cy="12" r="3.2" /> : null}
+    </svg>
+  );
+}
+
+const TABS: { name: TabName; path: string }[] = [
+  { name: 'home', path: '/' },
+  { name: 'analysis', path: '/history' },
+  { name: 'tutor', path: '/tutor' },
+  { name: 'community', path: '/community' },
+  { name: 'settings', path: '/settings' },
+];
 
 export function TabBar({ active }: { active: TabName }) {
   return (
     <nav className="tabs" aria-label={S.tabs.label}>
-      <a className="tab" href={href('/')} aria-current={active === 'current' ? 'page' : undefined}>
-        {S.tabs.current}
-      </a>
-      <a className="tab" href={href('/history')} aria-current={active === 'history' ? 'page' : undefined}>
-        {S.tabs.history}
-      </a>
+      {TABS.map((t) => (
+        <a key={t.name} className="tab" href={href(t.path)} aria-current={active === t.name ? 'page' : undefined} data-tab={t.name}>
+          <TabIcon name={t.name} />
+          <span className="tab__label">{S.tabs[t.name]}</span>
+        </a>
+      ))}
     </nav>
   );
 }

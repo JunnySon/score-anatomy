@@ -1,32 +1,43 @@
-/* 디자인 값은 이 파일 한 곳에서만 정한다(디자인 기준 이름: 계측기, 웹 0.3.6 의 방향: 칸과 채움). */
+/* 디자인 값은 이 파일 한 곳에서만 정한다(디자인 기준 이름: 검산 노트, 웹 0.4.0 의 보라 종이와 줄. 네 조각은 색이 아니라 무늬로 가른다). */
 /* 색 대비 검사(scripts/check-contrast.mjs)도 이 파일을 읽는다. */
 
 :root {
   color-scheme: light dark;
 
   /* 색: 밝은 화면 */
-  --bg: #FFFFFF;
-  --surface: #F4F5F7;
-  --line: #D9DCE1;
-  --outline: #868C96;
-  --text: #17191C;
-  --text-sub: #5B6168;
-  --accent: #2747D4;
+  --bg: #FCFBFF;
+  --surface: #FFFFFF; /* 검산 노트 원본의 surface. 옅은 보라(#E8E4F8)는 정답, 오답 글자와 윤곽의 대비가 모자라서 지금 칸과 강조 면(--accent-soft)에만 쓴다. */
+  --line: #CEC9DC;
+  --outline: #898398;
+  --text: #242039;
+  --text-sub: #5D586E;
+  --accent: #5944AB;
   --on-accent: #FFFFFF;
   --ok: #0B7A4B;
   --bad: #B93A1E;
   --warn: #8A5300;
   --scrim: rgba(17, 19, 21, 0.5);
-  /* 지금 칸의 옅은 면(포인트색 10%를 배경에 섞은 값). 지금 칸이 옮겨 갈 때 이 면도 전환 시간(--t) 동안 옮겨 간다.
+  /* 지금 칸의 옅은 면(검산 노트의 옅은 보라 종이). 지금 칸이 옮겨 갈 때 이 면도 전환 시간(--t) 동안 옮겨 간다.
      그 위의 글자와 테두리는 아래 띠 그림자 밑에서도 대비 기준을 지킨다(check-contrast.mjs). */
-  --accent-soft: #E9EDFB;
+  --accent-soft: #E8E4F8;
+  /* 답 넣기 화면의 키패드 판(옅은 보라 면) 위 키와 버튼의 테두리. --outline 은 옅은 보라 위에서 2.93:1 이라 3:1 이 모자라서 조금 짙게 둔다. */
+  --pad-outline: #7D778D;
+  /* 주 버튼(.btn--primary). 밝은 화면은 포인트색 채움이고, 어두운 화면은 검산 노트 원본처럼 옅은 보라 바탕, 본문 글자, 윤곽선이다.
+     밝은 화면과 같은 값을 따로 두는 까닭은 아티팩트용 파일(scripts/make-artifact.mjs)이 어두운 색을 이 :root 블록으로만 바꾸기 때문이다. */
+  --primary-bg: #5944AB;
+  --primary-fg: #FFFFFF;
+  --primary-line: #5944AB;
+  /* 눌림 색. 밝은 화면은 바탕(--bg)과 표면(--surface)이 거의 같은 색이라, 그중 하나를 눌림 색으로 쓰면 눌러도 색이 바뀌지 않는다.
+     그래서 바탕 위 요소(--press-bg)와 표면 위 요소(--press-surface)의 눌림 색을 따로 두고, 둘과 갈리는지 check-contrast.mjs 가 잰다. */
+  --press-bg: #EEEBF7;
+  --press-surface: #EEEBF7;
 
   /* 점수 해부 네 조각의 색. 무늬(채움, 빗금, 윤곽만, 점선 윤곽)는 그대로 두고 색을 더한다.
      포인트색과 같은 값을 쓰지 않는다(진한 색 면적 검사는 포인트색 면적을 잰다). */
-  --seg-plain: #2B3A55; /* 찍음 표시 없이 맞힘, 채움 */
-  --seg-guess: #1F62B0; /* 추측했다고 표시한 정답, 빗금 */
-  --seg-slip: #A2470F; /* 실수라고 표시한 오답, 실선 윤곽 */
-  --seg-rest: #676D76; /* 그 외 오답, 점선 윤곽. 이름에 other 를 쓰지 않는다(앱 배포용 묶음에 "other:" 글자가 없어야 한다, e2e/app.spec.ts) */
+  --seg-plain: #242039; /* 찍음 표시 없이 맞힘, 채움 */
+  --seg-guess: #242039; /* 추측했다고 표시한 정답, 빗금 */
+  --seg-slip: #242039; /* 실수라고 표시한 오답, 실선 윤곽 */
+  --seg-rest: #242039; /* 그 외 오답, 점선 윤곽. 이름에 other 를 쓰지 않는다(앱 배포용 묶음에 "other:" 글자가 없어야 한다, e2e/app.spec.ts) */
 
   /* 떠 있는 면(아래 고정 띠, 바텀시트)의 그림자. 카드는 그림자 없이 1px 선이다.
      띠 위쪽 바로 위의 가장 짙은 줄에서도 그 밑의 글자와 테두리가 대비 기준을 지키는 값이다(check-contrast.mjs). */
@@ -65,10 +76,11 @@
   --gutter: 20px; /* 화면 좌우 여백 */
 
   /* 모양 */
-  --r-card: 16px; /* 카드와 상자 */
-  --r-btn: 12px; /* 버튼, 키, 고르는 줄, 입력 칸, 기록 줄, 삭제 확인 대화상자 */
-  --r-chip: 8px; /* 칩, 배지, 답 칸 */
-  --r-sheet: 20px; /* 바텀시트 위쪽 */
+  /* 검산 노트는 모서리를 거의 굴리지 않는다(원본: 키, 칩, 칸 4px, 주 버튼 6px). */
+  --r-card: 6px; /* 카드와 상자 */
+  --r-btn: 6px; /* 버튼, 키, 고르는 줄, 입력 칸, 기록 줄, 삭제 확인 대화상자 */
+  --r-chip: 4px; /* 칩, 배지, 답 칸 */
+  --r-sheet: 0px; /* 바텀시트 위쪽. 모서리 대신 위쪽 2px 포인트색 선으로 가른다(app.css 바텀시트) */
   --touch: 48px; /* 터치 영역 최소 크기 */
   --key-h: 64px; /* 답 숫자 키 높이 */
   --main-h: 52px; /* 주 버튼 높이 */
@@ -86,25 +98,31 @@
 @media (prefers-color-scheme: dark) {
   :root {
     /* 색: 어두운 화면 */
-    --bg: #111315;
-    --surface: #1B1E22;
-    --line: #2C3036;
-    --outline: #7A818C;
-    --text: #ECEEF1;
-    --text-sub: #A4ABB5;
-    --accent: #8FA8FF;
-    --on-accent: #0E1220;
+    --bg: #1B1924;
+    --surface: #24212F;
+    --line: #494358;
+    --outline: #9992AB;
+    --text: #E4E1F0;
+    --text-sub: #BAB4CB;
+    --accent: #C4B5F7;
+    --on-accent: #1B1924;
     --ok: #4CC38A;
     --bad: #FF8A75;
     --warn: #F2B84B;
     --scrim: rgba(0, 0, 0, 0.6);
-    /* 포인트색 12%. 16% 이상이면 아래 띠 그림자가 가장 짙은 줄에서 번호(보조 글자) 대비가 4.5:1 밑으로 내려간다. */
-    --accent-soft: #202531;
+    /* 검산 노트의 어두운 옅은 보라. 그 위 글자와 테두리 대비는 아래 띠 그림자가 가장 짙은 줄까지 check-contrast.mjs 가 잰다. */
+    --accent-soft: #332E48;
+    --pad-outline: #9992AB;
+    --primary-bg: #332E48;
+    --primary-fg: #E4E1F0;
+    --primary-line: #9992AB;
+    --press-bg: #24212F;
+    --press-surface: #1B1924;
 
-    --seg-plain: #D5DCE8;
-    --seg-guess: #7FB2F0;
-    --seg-slip: #F0A36B;
-    --seg-rest: #949BA5;
+    --seg-plain: #E4E1F0;
+    --seg-guess: #E4E1F0;
+    --seg-slip: #E4E1F0;
+    --seg-rest: #E4E1F0;
 
     /* 작업 지시서 8(고침 3)의 값은 0.32 였다. 그림자가 가장 짙은 줄(띠 바로 위, 알파의 약 0.75배)에서
        표면 위의 테두리 대비가 2.92:1 로 3:1 기준을 넘지 못해서, 같은 줄에서 3.07:1 이 되는 0.28 로 낮췄다(docs/결정기록.md). */

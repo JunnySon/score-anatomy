@@ -119,7 +119,7 @@ final class BridgeIntegrationTests: XCTestCase {
         XCTAssertEqual(kept.count, 1, "읽지 못한 기록은 보관 파일 하나로 남는다")
         XCTAssertEqual(try kept.first.map { try Data(contentsOf: $0) }, original, "보관 파일의 바이트는 원래 그대로")
         XCTAssertEqual(handle.storeJSON()?["archiveNotice"] as? Bool, true, "새 기록에 보관 안내 표시")
-        handle.web.links.matching(handle.exact("기록")).firstMatch.tap()
+        handle.web.links.matching(handle.exact("분석")).firstMatch.tap()
         handle.waitForText("앞서 저장된 기록을 읽지 못해 따로 보관해 뒀어요.")
         XCTAssertEqual((handle.shellStats()["archives"] as? [Bool]) ?? [], [true])
     }
@@ -142,9 +142,9 @@ final class BridgeIntegrationTests: XCTestCase {
         // '답 넣기'에서 새 기록을 처음 저장한다. 폴더에 쓸 수 없어 실패하고 껍데기가 storeFailed 로 알린다.
         handle.startExampleA()
         XCTAssertTrue(handle.waitForStats { (($0["sent"] as? [String]) ?? []).contains("{\"type\":\"storeFailed\"}") }, "storeFailed 를 알렸다")
-        // 답 입력 화면은 탭이 없어서 뒤로 나가 탭이 있는 화면에서 기록으로 간다.
+        // 답 입력 화면은 탭이 없어서 뒤로 나가 탭이 있는 화면에서 분석 탭으로 기록 화면에 간다.
         handle.button("뒤로").tap()
-        let historyTab = handle.web.links.matching(handle.exact("기록")).firstMatch
+        let historyTab = handle.web.links.matching(handle.exact("분석")).firstMatch
         XCTAssertTrue(historyTab.waitForExistence(timeout: 8), "탭이 있는 화면")
         historyTab.tap()
         // 웹은 처음 실패했을 때 위쪽에 잠깐 알리고, 기록 화면에는 저장하지 못하는 동안 계속 보여 준다.
@@ -153,8 +153,8 @@ final class BridgeIntegrationTests: XCTestCase {
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: handle.storeDirectory.path)) ?? []
         XCTAssertEqual(leftovers, [], "임시 파일도 남지 않았다")
         // 화면은 그대로 쓸 수 있다.
-        handle.web.links.matching(handle.exact("이번 시험")).firstMatch.tap()
-        XCTAssertTrue(handle.web.links.matching(handle.exact("기록")).firstMatch.waitForExistence(timeout: 5))
+        handle.web.links.matching(handle.exact("홈")).firstMatch.tap()
+        XCTAssertTrue(handle.web.links.matching(handle.exact("분석")).firstMatch.waitForExistence(timeout: 5))
     }
 
     func testLoadFailureShowsMessage() throws {
@@ -174,7 +174,7 @@ final class KeyboardInputTests: XCTestCase {
         continueAfterFailure = false
         let handle = AppHandle(name: "keyboard")
         handle.launch()
-        handle.web.links.matching(handle.exact("기록")).firstMatch.tap()
+        handle.web.links.matching(handle.exact("분석")).firstMatch.tap()
         let tester = handle.web.links.matching(handle.exact("테스트 진행자용")).firstMatch
         XCTAssertTrue(tester.waitForExistence(timeout: 8), "기록 화면 아래 '테스트 진행자용' 링크(시험용 묶음)")
         handle.reveal(tester, label: "테스트 진행자용")
@@ -211,7 +211,7 @@ final class ReleaseSmokeTests: XCTestCase {
         handle.launch(seed: "unreadable", extra: ["-SAProbe", "state", "-SAForceLoadFailure"] + (server?.launchArguments ?? []))
         XCTAssertTrue(handle.button("시험 고르기").waitForExistence(timeout: 20), "불러오기 실패 인자를 무시하고 시작 화면이 뜬다")
         XCTAssertTrue(handle.any("가입 없이 써요. 기록은 이 기기에 저장하고 서버로 보내지 않아요.").exists, "앱 안에서만 쓰는 문구")
-        handle.web.links.matching(handle.exact("기록")).firstMatch.tap()
+        handle.web.links.matching(handle.exact("분석")).firstMatch.tap()
         XCTAssertTrue(handle.any("앱을 지우면 기록도 함께 지워져요.").waitForExistence(timeout: 8), "기록 화면")
         XCTAssertFalse(handle.web.links.matching(handle.exact("테스트 진행자용")).firstMatch.exists, "진행자용 화면으로 가는 링크가 없다")
         XCTAssertFalse(handle.any("준비 중인 기능").exists, "준비 중인 기능 목록이 없다")
@@ -222,7 +222,7 @@ final class ReleaseSmokeTests: XCTestCase {
         XCTAssertEqual(storeFiles, [], "기록 위치 바꾸기와 기록 심기가 없다")
         handle.capture("release-기록", theme: "light")
         // 시험 선택: 받은 자료 안내와 새로 확인이 없고(지금과 같음), 시험 서버로 요청이 가지 않았다.
-        handle.web.links.matching(handle.exact("이번 시험")).firstMatch.tap()
+        handle.web.links.matching(handle.exact("홈")).firstMatch.tap()
         XCTAssertTrue(handle.button("시험 고르기").waitForExistence(timeout: 8))
         handle.button("시험 고르기").tap()
         XCTAssertTrue(handle.any("어떤 시험을 넣을까요?").waitForExistence(timeout: 8), "시험 선택 화면")

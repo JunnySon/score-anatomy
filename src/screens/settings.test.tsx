@@ -80,9 +80,12 @@ describe('설정 화면', () => {
     expect(html).not.toMatch(/다크|어두운 화면|라이트|밝은 화면|테마|목표 점수|목표 등급 정하기/);
   });
 
-  it('들어온 곳에 따라 지금 탭이 다르다. 예시 결과 안의 설정 주소는 그리지 않는다', () => {
-    expect(routeHtml('/settings')).toContain('href="#/" aria-current="page"');
-    expect(routeHtml('/settings?from=history')).toContain('href="#/history" aria-current="page"');
+  it('들어온 곳과 상관없이 설정 탭이 지금 탭이다. 예시 결과 안의 설정 주소는 그리지 않는다', () => {
+    for (const path of ['/settings', '/settings?from=history']) {
+      const html = routeHtml(path);
+      expect(html).toContain('href="#/settings" aria-current="page"');
+      expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+    }
     expect(routeHtml('/demo/settings')).toBe('');
   });
 

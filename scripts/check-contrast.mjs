@@ -44,7 +44,10 @@ const PAIRS = [
   ['text-sub', 'surface', '보조 글자와 표면', 4.5],
   ['accent', 'bg', '포인트색 글자(글자 버튼, 링크)와 배경', 4.5],
   ['accent', 'surface', '포인트색 글자와 표면', 4.5],
-  ['on-accent', 'accent', '포인트 위 글자(주 버튼)', 4.5],
+  ['on-accent', 'accent', '포인트 위 글자', 4.5],
+  ['primary-fg', 'primary-bg', '주 버튼 글자와 주 버튼 바탕', 4.5],
+  ['primary-line', 'bg', '주 버튼 테두리와 배경(어두운 화면은 윤곽선)', 3],
+  ['primary-line', 'surface', '주 버튼 테두리와 표면', 3],
   ['ok', 'bg', '정답 표식 글자와 배경', 4.5],
   ['ok', 'surface', '정답 표식 글자와 표면', 4.5],
   ['bad', 'bg', '오답 표식 글자와 배경', 4.5],
@@ -64,6 +67,10 @@ const PAIRS = [
   ['text', 'accent-soft', '지금 칸의 답 글자와 옅은 면', 4.5],
   ['text-sub', 'accent-soft', '지금 칸의 번호(보조 글자)와 옅은 면', 4.5],
   ['accent', 'accent-soft', '지금 칸 테두리와 옅은 면', 3],
+  ['pad-outline', 'accent-soft', '키패드 판(옅은 면) 위 키와 버튼의 테두리', 3],
+  ['pad-outline', 'surface', '키패드 판 위 키 테두리와 키 바탕(표면)', 3],
+  ['text-sub', 'accent-soft', '키패드 판 위 보조 글자와 옅은 면', 4.5],
+  ['accent', 'accent-soft', '계단 할 일 상자의 제목과 글자 버튼(포인트색 글자)과 옅은 면', 4.5],
   ['seg-plain', 'bg', '막대의 채움 조각(찍음 표시 없이 맞힘)과 배경', 3],
   ['seg-plain', 'surface', '막대의 채움 조각과 표면', 3],
   ['seg-guess', 'bg', '막대의 빗금 조각(추측 정답)과 배경', 3],
@@ -73,6 +80,14 @@ const PAIRS = [
   ['seg-slip', 'surface', '막대의 윤곽 조각과 표면', 3],
   ['seg-rest', 'bg', '막대의 점선 조각(그 외 오답)과 배경', 3],
   ['seg-rest', 'surface', '막대의 점선 조각과 표면', 3],
+  // 눌림 색(app.css 의 :active). 눌린 동안에도 글자는 4.5:1 을 지키고, 눌림 색은 그 밑 바탕과 눈에 띄게 달라야 한다.
+  // 밝은 화면에서 바탕과 표면이 거의 같은 색(1.03:1)이 된 뒤 눌림이 사라진 일이 있어서 바탕과의 차이 하한(1.08:1)을 둔다.
+  ['text', 'press-bg', '눌린 버튼 글자와 바탕 위 눌림 색', 4.5],
+  ['accent', 'press-bg', '눌린 글자 버튼(포인트색)과 바탕 위 눌림 색', 4.5],
+  ['text', 'press-surface', '눌린 버튼 글자와 표면 위 눌림 색', 4.5],
+  ['accent', 'press-surface', '눌린 글자 버튼(포인트색)과 표면 위 눌림 색', 4.5],
+  ['press-bg', 'bg', '바탕 위 눌림 색과 바탕의 차이', 1.08],
+  ['press-surface', 'surface', '표면 위 눌림 색과 표면의 차이', 1.08],
 ];
 
 /**
@@ -138,6 +153,8 @@ for (const overlay of OVERLAYS) {
     }
     for (const [fg, bg, use, min] of PAIRS) {
       if (!vars[fg] || !vars[bg]) continue;
+      // 눌림 색과 바탕의 차이(기준 1.08:1)는 손가락이 닿은 그 요소의 색 변화라서, 띠 그림자 밑 줄에서는 따로 재지 않는다.
+      if (min < 3) continue;
       const f = underShade(vars[fg], shade);
       const b = underShade(vars[bg], shade);
       const ratio = Math.floor(contrast(f, b) * 100) / 100;

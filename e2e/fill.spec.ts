@@ -307,7 +307,7 @@ const CASES: Case[] = [
     },
   },
   {
-    name: '아래 탭의 링크("기록", 앱이 링크를 직접 받아 화면을 바로 바꿈)',
+    name: '아래 탭의 링크("분석", 앱이 링크를 직접 받아 화면을 바로 바꿈)',
     setup: async (page) => {
       await seedAndOpen(page, all, '/marks');
       return centerOf(page, 'a.tab[href="#/history"]');

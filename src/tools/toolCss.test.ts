@@ -209,7 +209,7 @@ describe('도구 화면의 CSS 와 앱 배포용 묶음', () => {
     expect(toolModules).toEqual(expect.arrayContaining(['src/screens/HistoryExtras.tsx', 'src/screens/InputRows.tsx', 'src/screens/TestAdmin.tsx', 'src/tools/full.ts']));
     expect(toolCss).toEqual(expect.arrayContaining(['src/screens/HistoryExtras.css', 'src/screens/InputRows.css', 'src/screens/TestAdmin.css']));
     // 배포용 묶음에도 실리는 것: 일반 화면과 공통 부품, 일반 화면의 CSS.
-    expect(releaseModules).toEqual(expect.arrayContaining(['src/App.tsx', 'src/components/ScoreBar.tsx', 'src/components/ui.tsx', 'src/screens/Anatomy.tsx', 'src/screens/History.tsx', 'src/screens/Marks.tsx', 'src/screens/Review.tsx']));
+    expect(releaseModules).toEqual(expect.arrayContaining(['src/App.tsx', 'src/components/ScoreBar.tsx', 'src/components/ui.tsx', 'src/screens/Anatomy.tsx', 'src/screens/History.tsx', 'src/screens/Marks.tsx', 'src/screens/Review.tsx', 'src/screens/Tutor.tsx', 'src/screens/Community.tsx']));
     expect(releaseCss).toEqual(expect.arrayContaining(['src/styles/app.css', 'src/styles/tokens.css']));
     expect(releaseModules.length).toBeGreaterThan(30);
   });

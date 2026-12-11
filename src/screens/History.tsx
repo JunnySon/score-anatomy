@@ -76,7 +76,7 @@ export function History() {
 
   return (
     <Screen
-      tabs="history"
+      tabs="analysis"
       // 넘겨받은 새 자료로 기록의 점수, 표시, 자리가 바뀌면 마지막 누름과 상관없이 잠깐 막는다(별도 검토 A3).
       shiftKey={String(remote?.seq ?? '')}
       layer={

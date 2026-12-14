@@ -347,3 +347,15 @@ final class ShellConfigurationTests: XCTestCase {
         XCTAssertEqual(BridgeSpec.Inbound.allCases.map(\.rawValue), ["saStore", "saHaptic", "saCopy", "saRemote"], "규격 2에서 saRemote 가 더해졌다")
     }
 }
+
+#if DEBUG
+/// DEBUG 실행 인자 -SANoAnimations(화면 테스트 속도용). 넘긴 묶음에서만 켜지고 기본은 꺼져 있다.
+final class DebugOptionsAnimationTests: XCTestCase {
+    func testNoAnimationsIsOptIn() {
+        XCTAssertFalse(DebugOptions.parse(["app", "-SAStoreDir", "/x"]).noAnimations, "넘기지 않으면 애니메이션은 그대로")
+        let options = DebugOptions.parse(["app", "-SANoAnimations", "-SAStoreDir", "/x"])
+        XCTAssertTrue(options.noAnimations)
+        XCTAssertEqual(options.storeDirectory?.path, "/x", "값이 없는 인자라 다음 인자를 먹지 않는다")
+    }
+}
+#endif

@@ -130,10 +130,8 @@ final class CaptureTests: XCTestCase {
         XCTAssertTrue(handle.any("어떤 시험을 넣을까요?").waitForExistence(timeout: 8))
         shot(handle, "02-시험선택", theme)
 
-        let exam = handle.web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "예시 시험 A")).firstMatch
-        exam.tap()
-        handle.any("아직 안 했어요").tap()
-        handle.button("답 넣기").tap()
+        // 화면마다 상태를 확인하고 막기가 풀린 뒤 누른다(startExampleA 와 같은 길).
+        handle.chooseExampleAAndStart()
         handle.enterAnswers(from: 1, to: 11)
         XCTAssertTrue(handle.nowNumber(12).waitForExistence(timeout: 5))
         shot(handle, "03-답입력-키패드", theme)

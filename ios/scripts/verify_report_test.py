@@ -562,6 +562,34 @@ class RenderTest(unittest.TestCase):
         text, _, _ = self.render()
         self.assertIn("| 3 | 화면 흐름(예시 시험 A, iPhone 17) | 실패 |", text)
 
+    def test_fill_path_must_be_seen(self):
+        # 간격 검사에서 click 이 늘 다 와 웹이 한 번도 채우지 않았으면 16번에 적고 통과로 보지 않는다.
+        path = os.path.join(self.dir, "runs", "main", "metrics.jsonl")
+        with open(path, encoding="utf-8") as f:
+            base = f.read()
+
+        def write(rows):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(base + "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+
+        row = {"kind": "fasttap", "case": "c", "device": "iphone17", "os": "26.4.1", "missingClicks": 0, "filledDelta": 0}
+        write([row])
+        text, _, _ = self.render()
+        self.assertIn("채우기 길을 지난 간격 검사가 없음(모든 click 이 옴).", text)
+        write([row, dict(row, device="ios18", os="18.4", missingClicks=1, filledDelta=1)])
+        text, _, _ = self.render()
+        self.assertIn("채우기 길을 지난 기기: ios18 iOS 18.4.", text)
+
+    def test_animations_off_is_marked(self):
+        # 애니메이션을 끄고 잰 흐름 초와 저장까지 초에는 표시를 붙인다(앞선 실행과 바로 견주지 않게).
+        path = os.path.join(self.dir, "runs", "main", "metrics.jsonl")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"kind": "flow", "device": "iphone17", "seconds": 61.2, "haptics": 49, "steps": 3, "animationsOff": True}) + "\n")
+            f.write(json.dumps({"kind": "restart", "case": "resume12", "secondsUntilSaved": 0.31}) + "\n")
+        text, _, _ = self.render()
+        self.assertIn("흐름 61초(애니메이션 끔), 햅틱", text)
+        self.assertIn("보이기까지 0.31초 |", text)
+
     def test_second_server_failure_is_written(self):
         meta_path = os.path.join(self.dir, "meta.json")
         with open(meta_path, encoding="utf-8") as f:
@@ -592,6 +620,60 @@ class RenderTest(unittest.TestCase):
             self.assertIn(f"- 화면 테스트 돌리는 방식: {mode}.", text)
             self.assertEqual("22번 누름 측정은 다른 실행과 겹치지 않아요." in text, note)
             self.assertEqual("박자, 빠른 누름, 글자 크기, 다리 테스트와" in text, note)
+
+    def test_rerun_lanes_are_written(self):
+        # 다시 돌리기(lanes.json)가 없으면 절이 없고, 있으면 갈래마다 결과를 낸 실행이 적힌다.
+        text, _, _ = self.render()
+        self.assertNotIn("다시 돌린 갈래", text)
+        lanes = {"previous": "run-a", "previousStartedAt": "어제", "commit": "ab12cd300000", "this": "run-b",
+                 "lanes": [{"lane": "main", "state": "가져옴", "from": "run-0", "startedAt": "그제"},
+                           {"lane": "se", "state": "다시 돌림", "previous": "종료 코드 65"}]}
+        with open(os.path.join(self.dir, "lanes.json"), "w", encoding="utf-8") as f:
+            json.dump(lanes, f, ensure_ascii=False)
+        text, _, _ = self.render()
+        self.assertIn("앞선 실행(run-a)에서 통과한 갈래를 가져오고 실패한 갈래만 다시 돌려 합친 결과예요", text)
+        self.assertIn("- 다시 돌린 갈래: se(이번 실행 run-b, 시작 11:11).", text)
+        self.assertIn("| main | 가져옴 | run-0 | 그제 | 통과 |", text)
+        self.assertIn("| se | 다시 돌림 | run-b | 11:11 | 종료 코드 65 |", text)
+
+    def test_look_debug_replaces_main_look(self):
+        # Release 모양만 다시 돌린 실행에서는 바로 앞에서 다시 찍은 Debug 모양(look-debug)으로 15번을 판정한다.
+        def ui(name, result):
+            summary = {"ok": True, "device": "iphone17", "tests": [{"suite": "LookTests", "name": "testTapThroughScreens", "result": result, "duration": 1.0}]}
+            with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
+                json.dump(summary, f, ensure_ascii=False)
+        os.makedirs(os.path.join(self.dir, "look"))
+        with open(os.path.join(self.dir, "look", "compare.json"), "w", encoding="utf-8") as f:
+            json.dump({"screens": [{"screen": f"s{i}"} for i in range(9)], "problems": []}, f, ensure_ascii=False)
+        ui("ui-main.json", "Failed")
+        ui("ui-release-look.json", "Passed")
+        text, _, _ = self.render()
+        self.assertIn("| 15 | 추가: Release 와 Debug 의 화면 모양(3-3) | 실패 |", text)
+        ui("ui-look-debug.json", "Passed")
+        text, _, _ = self.render()
+        self.assertIn("| 15 | 추가: Release 와 Debug 의 화면 모양(3-3) | 통과 |", text)
+        self.assertIn("| 화면(Debug 모양, 다시 찍음) | LookTests.testTapThroughScreens | iphone17 | Passed | 1.0 |", text)
+
+    def test_first034_skip_is_written_and_not_passed(self):
+        # 스스로 건너뛴 first034 는 22번에 건너뜀과 기준 커밋으로 적히고 결과는 "통과(첫 누름 재측정 건너뜀)", 손으로 건너뛰면 확인하지 못함.
+        meta_path = os.path.join(self.dir, "meta.json")
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+        for name in ("held18", "held26"):
+            meta[name + "Exit"] = "0"
+        meta.update({"first034Mode": "skip", "first034Reason": "기준 커밋 096d9c8 이후 관련 파일이 바뀌지 않음", "first034Base": "096d9c8"})
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False)
+        status, detail = vr.held_result(self.dir, [], meta, {}, {})
+        self.assertIn("첫 누름 재측정(first034) 건너뜀: 기준 커밋 096d9c8 이후 관련 파일이 바뀌지 않음(기준 커밋 096d9c8)", detail)
+        self.assertNotIn("first034-16-18/", detail)
+        self.assertNotEqual(status, "통과")
+        meta["first034Base"] = ""
+        status, detail = vr.held_result(self.dir, [], meta, {}, {})
+        self.assertEqual(status, "확인하지 못함")
+        self.assertIn("first034 손으로 건너뜀", detail)
+        text, _, _ = self.render()
+        self.assertIn("첫 누름 재측정(first034) 건너뜀", text)
 
     def test_line_breaks_in_data_are_guarded(self):
         # json.dumps(ensure_ascii=False) 는 U+2028 을 그대로 두고 render 는 splitlines 로 줄을 나눈다. 막기는 나눈 줄을 봐야 한다.

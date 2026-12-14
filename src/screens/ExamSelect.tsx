@@ -118,6 +118,9 @@ export function ExamSelect() {
             }
           >
             <span>{e.title}</span>
+            <span className="sub" data-testid="count-line">
+              {S.exams.count(e.items.length)}
+            </span>
             <span className="sub" data-testid="note-line">
               {noteChunks(e.note)}
             </span>

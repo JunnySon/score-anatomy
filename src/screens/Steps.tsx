@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { platform } from '#platform';
+import { GlyphEmpty } from '../components/glyphs';
 import { Badge, Message, Screen, TopBar } from '../components/ui';
 import { examShiftKey } from '../exams/merge';
 import { typesReadyOf } from '../exams/validate';
@@ -132,13 +133,20 @@ export function Steps({ h, grade }: { h: SessionHandle; grade: Grade }) {
         </p>
       ) : null}
       {!typesReady ? (
-        <p className="mt4" data-testid="steps-pending">
-          {typesPendingText(h.exam)}
-        </p>
+        <>
+          {/* 빈 화면의 칸 그림(웹 0.4.1, 기록 화면과 같은 모양). 꾸밈 그림이라 화면 낭독기에서 뺀다. */}
+          <GlyphEmpty />
+          <p className="mt4" data-testid="steps-pending">
+            {typesPendingText(h.exam)}
+          </p>
+        </>
       ) : steps.length === 0 ? (
-        <p className="mt4" data-testid="steps-empty">
-          {S.steps.empty}
-        </p>
+        <>
+          <GlyphEmpty />
+          <p className="mt4" data-testid="steps-empty">
+            {S.steps.empty}
+          </p>
+        </>
       ) : (
         <ol className="stack gap4 mt4">
           {steps.map((step, i) => (

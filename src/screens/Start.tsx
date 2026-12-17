@@ -12,8 +12,10 @@ import { typesPendingText } from '../logic/text';
 import { platform } from '#platform';
 import { navigate, settingsPath } from '../router';
 import { demoStore } from '../state/demo';
+import { recentResult, useAppData } from '../state/hooks';
+import { correctionNotice, correctionOf } from '../state/session';
 import { S } from '../strings';
-import type { Exam } from '../types';
+import type { AppData, Exam } from '../types';
 
 // (1) 시작 화면.
 
@@ -37,8 +39,27 @@ function usePreview() {
   return useMemo(() => startPreview(findBundledExam(SAMPLE_EXAM_ID)), []);
 }
 
+/**
+ * 최근 결과 메모의 값(웹 0.4.1, 닫은 PR #22 에서 옮김). 점수는 기록 화면처럼 지금 시험 파일로 계산하고, 아직 확인하지 않은
+ * 정정 알림이 있으면 기록 화면과 같은 말을 붙인다(학생이 본 점수가 알림 없이 바뀌어 보이지 않게). 계산할 수 없으면 null 이고
+ * 그때는 결과 미리보기를 보인다.
+ */
+function recentOf(data: AppData) {
+  const found = recentResult(data);
+  if (!found) return null;
+  try {
+    const grade = gradeExam(found.exam, found.session);
+    const notice = correctionNotice(correctionOf(found.session, found.exam, grade));
+    const corrected = notice === null ? null : notice.kind === 'differs' ? S.history.rescored : S.history.corrected;
+    return { id: found.session.id, exam: found.exam, an: analyze(found.exam, grade), corrected };
+  } catch {
+    return null;
+  }
+}
+
 export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResume?: () => void }) {
   const preview = usePreview();
+  const recent = recentOf(useAppData());
   const howTo = useHowTo();
   const openSample = () => {
     demoStore.reset();
@@ -50,7 +71,8 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
       bodyClass="body--start"
       // 넘겨받은 새 자료로 "이어서 보기"가 생기거나 없어지면 "예시 결과 보기"의 폭과 자리가 바뀐다. 학생이 누르지 않았어도 잠깐 막아
       // 바뀌기 전 자리를 누른 것이 다른 버튼에 닿지 않게 한다(별도 검토 2차 W7).
-      shiftKey={resumeTo ? 'resume' : 'none'}
+      // 최근 결과 메모가 생기거나 바뀌어도 아래 줄의 자리가 바뀌므로 같은 열쇠에 넣는다.
+      shiftKey={`${resumeTo ? 'resume' : 'none'}/${recent?.id ?? ''}`}
       // 쓰는 법 바텀시트(작업 지시서 8 고침 3의 1-5). 누를 때만 열고, 처음 켰을 때 저절로 띄우지 않는다.
       layer={howTo.sheet}
       actions={
@@ -122,8 +144,28 @@ export function Start({ resumeTo, onResume }: { resumeTo: string | null; onResum
           </button>
         </div>
       </section>
-      {/* 결과 미리보기: 시안의 "채점한 뒤에는" 메모처럼 카드 대신 왼쪽 선으로 묶는다. */}
-      {preview ? (
+      {/* 채점한 기록이 있으면 결과 미리보기 자리에 가장 최근 결과를 같은 메모 모양으로 둔다. 지난 시험과 견주는 말은 없다. */}
+      {recent ? (
+        <section className="memo mt3" aria-labelledby="recent-title" data-testid="recent">
+          <div className="inline">
+            <h2 className="memo__title" id="recent-title">
+              {recent.exam.title}
+            </h2>
+            {recent.exam.isSample ? <Badge>{S.common.sample}</Badge> : null}
+          </div>
+          <p className="num fig">{S.common.points(recent.an.actual)}</p>
+          <p className="sub">{S.common.correctOf(recent.an.itemCount, recent.an.correctCount)}</p>
+          <div className="mt2">
+            <ScoreBar an={recent.an} mini />
+          </div>
+          {recent.corrected ? (
+            <p className="sub mt2" data-testid="recent-corrected">
+              {recent.corrected}
+            </p>
+          ) : null}
+        </section>
+      ) : /* 결과 미리보기: 시안의 "채점한 뒤에는" 메모처럼 카드 대신 왼쪽 선으로 묶는다. */
+      preview ? (
         <section className="memo mt3" aria-labelledby="preview-title" data-testid="preview">
           <div className="inline">
             <h2 className="memo__title" id="preview-title">

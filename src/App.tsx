@@ -1,4 +1,5 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { GlyphEmpty } from './components/glyphs';
 import { Screen, ScreenShownContext } from './components/ui';
 import { typesReadyOf } from './exams/validate';
 import { findMissing } from './logic/scoring';
@@ -81,7 +82,9 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 export function MissingExam() {
   return (
     <Screen tabs="home">
-      <p className="mt2" data-testid="exam-missing">
+      {/* 빈 화면의 칸 그림(웹 0.4.1, 기록 화면과 같은 모양). 꾸밈 그림이라 화면 낭독기에서 뺀다. */}
+      <GlyphEmpty />
+      <p className="mt4" data-testid="exam-missing">
         {S.missingExam.body}
       </p>
       <p className="mt4">

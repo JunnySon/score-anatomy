@@ -178,6 +178,8 @@ export const S = {
 
   exams: {
     title: '어떤 시험을 넣을까요?',
+    /** 시험 고르기의 문항 수 줄(웹 0.4.1). */
+    count: (n: number) => `${n}문항`,
     /** 시험 시행일. 날짜 문자열을 연, 월, 일로 잘라 쓴다(src/logic/dates.ts). */
     held: (y: number, m: number, d: number) => `${dateText(y, m, d)} 시행`,
     gradedQ: '채점은 아직인가요?',
